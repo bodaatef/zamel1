@@ -1,0 +1,1080 @@
+     1→// Zameel Platform - Legal Marketplace Database Schema
+     2→// منصة زميل - السوق القانوني العربي
+     3→
+     4→generator client {
+     5→  provider = "prisma-client-js"
+     6→}
+     7→
+     8→datasource db {
+     9→  provider = "sqlite"
+    10→  url      = env("DATABASE_URL")
+    11→}
+    12→
+    13→// ==================== ENUMS ====================
+    14→
+    15→enum UserRole {
+    16→  SUPER_ADMIN
+    17→  ADMIN
+    18→  MODERATOR
+    19→  LAW_STUDENT
+    20→  LAW_GRADUATE
+    21→  TRAINEE_LAWYER
+    22→  REGISTERED_LAWYER
+    23→  OFFICE_OWNER
+    24→  OFFICE_RECRUITER
+    25→  OFFICE_REVIEWER
+    26→}
+    27→
+    28→enum UserStatus {
+    29→  ACTIVE
+    30→  INACTIVE
+    31→  SUSPENDED
+    32→  PENDING_VERIFICATION
+    33→  BANNED
+    34→}
+    35→
+    36→enum BarDegree {
+    37→  NAZIH
+    38→  QABIL
+    39→  MUBAZI
+    40→  MUNTAKHAB
+    41→  MUSHAWWAD
+    42→  MURATTIB
+    43→}
+    44→
+    45→enum BarSection {
+    46→  CAIRO
+    47→  ALEXANDRIA
+    48→  TANTA
+    49→  ISMAILIA
+    50→  MANSOURA
+    51→  ZAGAZIG
+    52→  BANHA
+    53→  MINYA
+    54→  ASSIUT
+    55→  SOHAG
+    56→  QENA
+    57→  ASWAN
+    58→  MONOFIA
+    59→  BEHEIRA
+    60→  GIZA
+    61→  KALYUBIA
+    62→  SHARQIA
+    63→  DAQAHLIA
+    64→  GHARBIA
+    65→  KAFR_EL_SHEIKH
+    66→  DAMIETTA
+    67→  PORT_SAID
+    68→  SUEZ
+    69→  MATRUH
+    70→  NORTH_SINAI
+    71→  SOUTH_SINAI
+    72→  FAYOUM
+    73→  BENI_SUEIF
+    74→  RED_SEA
+    75→  NEW_VALLEY
+    76→  HELWAN
+    77→  OCTOBER_6
+    78→}
+    79→
+    80→enum OpportunityType {
+    81→  INTERNSHIP
+    82→  FULL_TIME_JOB
+    83→  PART_TIME_JOB
+    84→  COURT_COVERAGE
+    85→  CASE_WORK
+    86→  CONSULTING
+    87→  RESEARCH
+    88→  DRAFTING
+    89→  REMOTE_WORK
+    90→  OTHER
+    91→}
+    92→
+    93→enum OpportunityStatus {
+    94→  DRAFT
+    95→  PENDING_REVIEW
+    96→  APPROVED
+    97→  ACTIVE
+    98→  PAUSED
+    99→  CLOSED
+   100→  FILLED
+   101→  EXPIRED
+   102→  REJECTED
+   103→}
+   104→
+   105→enum ApplicationStatus {
+   106→  SUBMITTED
+   107→  VIEWED
+   108→  SHORTLISTED
+   109→  CONTACT_REQUESTED
+   110→  CONTACT_APPROVED
+   111→  CONTACT_REJECTED
+   112→  INTERVIEW_SCHEDULED
+   113→  HIRED
+   114→  WITHDRAWN
+   115→  REJECTED
+   116→}
+   117→
+   118→enum ContactRequestStatus {
+   119→  PENDING
+   120→  APPROVED
+   121→  REJECTED
+   122→  EXPIRED
+   123→  CANCELLED
+   124→}
+   125→
+   126→enum SubscriptionPlan {
+   127→  FREE
+   128→  BASIC
+   129→  PROFESSIONAL
+   130→  ENTERPRISE
+   131→}
+   132→
+   133→enum SubscriptionStatus {
+   134→  ACTIVE
+   135→  EXPIRED
+   136→  CANCELLED
+   137→  SUSPENDED
+   138→  TRIAL
+   139→}
+   140→
+   141→enum NotificationType {
+   142→  APPLICATION_UPDATE
+   143→  NEW_OPPORTUNITY
+   144→  CONTACT_REQUEST
+   145→  SYSTEM_ANNOUNCEMENT
+   146→  VERIFICATION_STATUS
+   147→  SUBSCRIPTION_UPDATE
+   148→  PAYMENT_RECEIVED
+   149→  REPORT_ACTION
+   150→  OTHER
+   151→}
+   152→
+   153→enum ReportStatus {
+   154→  PENDING
+   155→  UNDER_REVIEW
+   156→  RESOLVED
+   157→  DISMISSED
+   158→  ACTION_TAKEN
+   159→}
+   160→
+   161→enum ReportType {
+   162→  FRAUD
+   163→  INAPPROPRIATE_CONTENT
+   164→  SPAM
+   165→  HARASSMENT
+   166→  FAKE_PROFILE
+   167→  VIOLATION_OF_TERMS
+   168→  OTHER
+   169→}
+   170→
+   171→enum PlatformMode {
+   172→  WAITLIST
+   173→  CLOSED_BETA
+   174→  LIVE
+   175→  MAINTENANCE
+   176→}
+   177→
+   178→enum ConsultationStatus {
+   179→  PENDING
+   180→  ACCEPTED
+   181→  IN_PROGRESS
+   182→  COMPLETED
+   183→  CANCELLED
+   184→  EXPIRED
+   185→  REFUNDED
+   186→}
+   187→
+   188→enum ConsultationType {
+   189→  LEGAL_ADVICE
+   190→  CONTRACT_REVIEW
+   191→  BUSINESS_CONSULTATION
+   192→  FAMILY_LAW
+   193→  REAL_ESTATE
+   194→  CRIMINAL_LAW
+   195→  LABOR_LAW
+   196→  INTELLECTUAL_PROPERTY
+   197→  TAX_ADVICE
+   198→  OTHER
+   199→}
+   200→
+   201→enum PaymentStatus {
+   202→  PENDING
+   203→  PAID
+   204→  FAILED
+   205→  REFUNDED
+   206→  PARTIALLY_REFUNDED
+   207→}
+   208→
+   209→enum VerificationStatus {
+   210→  NOT_SUBMITTED
+   211→  PENDING
+   212→  UNDER_REVIEW
+   213→  VERIFIED
+   214→  REJECTED
+   215→  NEEDS_CHANGES
+   216→}
+   217→
+   218→// ==================== MODELS ====================
+   219→
+   220→model User {
+   221→  id                String             @id @default(cuid())
+   222→  email             String             @unique
+   223→  passwordHash      String?
+   224→  phone             String?            @unique
+   225→  name              String
+   226→  nameEn            String?
+   227→  avatarUrl         String?
+   228→  role              UserRole           @default(LAW_STUDENT)
+   229→  status            UserStatus         @default(ACTIVE)
+   230→  emailVerified     Boolean            @default(false)
+   231→  emailVerifiedAt   DateTime?
+   232→  lastLoginAt       DateTime?
+   233→  
+   234→  lawyerProfile     LawyerProfile?
+   235→  officeProfile     OfficeProfile?
+   236→  notifications     Notification[]
+   237→  contactRequestsAsRequester  ContactRequest[] @relation("ContactRequester")
+   238→  contactRequestsAsTarget    ContactRequest[] @relation("ContactTarget")
+   239→  applications       Application[]
+   240→  reportsSubmitted   Report[]            @relation("Reporter")
+   241→  reportsAgainst     Report[]            @relation("Reported")
+   242→  auditLogs          AuditLog[]
+   243→  subscription       Subscription?
+   244→  officeMemberships  OfficeMember[]
+   245→  consultationsAsClient Consultation[] @relation("ConsultationClient")
+   246→  consultationsAsLawyer Consultation[] @relation("ConsultationLawyer")
+   247→  consultationMessages ConsultationMessage[]
+   248→  transactions        Transaction[]
+   249→  lawyerPayouts      LawyerPayout[]    @relation("LawyerPayout")
+   250→
+   251→  createdAt         DateTime           @default(now())
+   252→  updatedAt         DateTime           @updatedAt
+   253→
+   254→  @@index([email])
+   255→  @@index([role])
+   256→  @@index([status])
+   257→}
+   258→
+   259→model LawyerProfile {
+   260→  id                  String            @id @default(cuid())
+   261→  userId              String            @unique
+   262→  user                User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+   263→
+   264→  firstName           String
+   265→  lastName            String
+   266→  firstNameEn        String?
+   267→  lastNameEn         String?
+   268→  gender              String?
+   269→  dateOfBirth         DateTime?
+   270→  nationality         String?           @default("مصري")
+   271→  nationalId          String?           @unique
+   272→  
+   273→  barNumber           String?
+   274→  barDegree           BarDegree?
+   275→  barSection          BarSection?
+   276→  barRegistrationDate DateTime?
+   277→  verificationStatus  VerificationStatus @default(NOT_SUBMITTED)
+   278→  verifiedAt          DateTime?
+   279→  verifiedBy          String?
+   280→  
+   281→  governorateId       String?
+   282→  cityId              String?
+   283→  address             String?
+   284→  canRelocate         Boolean           @default(false)
+   285→  preferredLocations  String?
+   286→  
+   287→  practiceAreaIds     String?
+   288→  skillIds            String?
+   289→  languageIds         String?
+   290→  yearsOfExperience   Int               @default(0)
+   291→  education           String?
+   292→  bio                 String?
+   293→  bioEn               String?
+   294→  
+   295→  employmentType      String?
+   296→  expectedSalaryMin   Int?
+   297→  expectedSalaryMax   Int?
+   298→  availableFrom       DateTime?
+   299→  isAvailable         Boolean           @default(true)
+   300→  
+   301→  websiteUrl          String?
+   302→  linkedinUrl         String?
+   303→  linkedinId          String?           @unique  // LinkedIn ID for API integration
+   304→  linkedinVerified     Boolean           @default(false)
+   305→  linkedinConnectedAt  DateTime?
+   306→  linkedinData         String?           // JSON - cached LinkedIn profile data
+   307→  portfolioUrl        String?
+   308→  cvUrl               String?
+   309→  
+   310→  profileViews        Int               @default(0)
+   311→  savedCount          Int               @default(0)
+   312→  applicationCount    Int               @default(0)
+   313→  
+   314→  barRecords          LawyerBarRecord[]
+   315→  officeMembership    OfficeMember[]
+   316→  applications        Application[]
+   317→  contactRequestsAsTarget ContactRequest[] @relation("LawyerContact")
+   318→  savedOpportunities  SavedOpportunity[]
+   319→  consultations       Consultation[]
+   320→  availabilitySlots   LawyerAvailability[]
+   321→  
+   322→  governorate         Governorate?       @relation(fields: [governorateId], references: [id])
+   323→  city                City?              @relation(fields: [cityId], references: [id])
+   324→
+   325→  createdAt           DateTime           @default(now())
+   326→  updatedAt           DateTime           @updatedAt
+   327→
+   328→  @@index([userId])
+   329→  @@index([barNumber])
+   330→  @@index([verificationStatus])
+   331→  @@index([governorateId])
+   332→}
+   333→
+   334→model LawyerBarRecord {
+   335→  id                  String            @id @default(cuid())
+   336→  lawyerProfileId     String
+   337→  lawyerProfile       LawyerProfile      @relation(fields: [lawyerProfileId], references: [id], onDelete: Cascade)
+   338→
+   339→  barDegree           BarDegree
+   340→  barNumber           String
+   341→  barSection          BarSection
+   342→  registrationDate    DateTime?
+   343→  cardImageUrl        String?
+   344→  cardBackImageUrl    String?
+   345→  verified            Boolean           @default(false)
+   346→  verifiedAt          DateTime?
+   347→  notes               String?
+   348→
+   349→  createdAt           DateTime           @default(now())
+   350→  updatedAt           DateTime           @updatedAt
+   351→
+   352→  @@index([lawyerProfileId])
+   353→}
+   354→
+   355→model OfficeProfile {
+   356→  id                  String            @id @default(cuid())
+   357→  userId              String            @unique
+   358→  user                User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+   359→
+   360→  name                String
+   361→  nameEn              String?
+   362→  slug                String            @unique
+   363→  description         String?
+   364→  descriptionEn       String?
+   365→  logoUrl             String?
+   366→  coverImageUrl       String?
+   367→  foundedYear         Int?
+   368→  size                String?
+   369→  
+   370→  email               String?
+   371→  phone               String?
+   372→  websiteUrl          String?
+   373→  
+   374→  governorateId       String?
+   375→  cityId              String?
+   376→  address             String?
+   377→  latitude            Float?
+   378→  longitude           Float?
+   379→  
+   380→  practiceAreaIds     String?
+   381→  courtIds            String?
+   382→  
+   383→  verificationStatus  VerificationStatus @default(NOT_SUBMITTED)
+   384→  commercialRegister  String?
+   385→  taxCard             String?
+   386→  verifiedAt          DateTime?
+   387→  
+   388→  opportunityCount    Int               @default(0)
+   389→  hireCount           Int               @default(0)
+   390→  averageRating       Float             @default(0)
+   391→  
+   392→  branches            OfficeBranch[]
+   393→  members             OfficeMember[]
+   394→  opportunities       Opportunity[]
+   395→  contactRequestsAsRequester ContactRequest[] @relation("OfficeContact")
+   396→
+   397→  governorate         Governorate?       @relation(fields: [governorateId], references: [id])
+   398→  city                City?              @relation(fields: [cityId], references: [id])
+   399→
+   400→  createdAt           DateTime           @default(now())
+   401→  updatedAt           DateTime           @updatedAt
+   402→
+   403→  @@index([userId])
+   404→  @@index([slug])
+   405→  @@index([verificationStatus])
+   406→}
+   407→
+   408→model OfficeBranch {
+   409→  id                  String            @id @default(cuid())
+   410→  officeProfileId     String
+   411→  officeProfile       OfficeProfile      @relation(fields: [officeProfileId], references: [id], onDelete: Cascade)
+   412→
+   413→  name                String
+   414→  governorateId       String?
+   415→  cityId              String?
+   416→  address             String?
+   417→  phone               String?
+   418→  email               String?
+   419→  isMainBranch        Boolean           @default(false)
+   420→  
+   421→  governorate         Governorate?       @relation(fields: [governorateId], references: [id])
+   422→  city                City?              @relation(fields: [cityId], references: [id])
+   423→
+   424→  createdAt           DateTime           @default(now())
+   425→  updatedAt           DateTime           @updatedAt
+   426→
+   427→  @@index([officeProfileId])
+   428→}
+   429→
+   430→model OfficeMember {
+   431→  id                  String            @id @default(cuid())
+   432→  officeProfileId     String
+   433→  officeProfile       OfficeProfile      @relation(fields: [officeProfileId], references: [id], onDelete: Cascade)
+   434→  lawyerProfileId     String?
+   435→  lawyerProfile       LawyerProfile?     @relation(fields: [lawyerProfileId], references: [id], onDelete: SetNull)
+   436→  userId              String
+   437→  user                User              @relation(fields: [userId], references: [id])
+   438→
+   439→  role                String            @default("MEMBER")
+   440→  title               String?
+   441→  status              String            @default("ACTIVE")
+   442→  joinedAt            DateTime          @default(now())
+   443→  permissions         String?
+   444→
+   445→  createdAt           DateTime           @default(now())
+   446→  updatedAt           DateTime           @updatedAt
+   447→
+   448→  @@index([officeProfileId])
+   449→  @@index([lawyerProfileId])
+   450→  @@index([userId])
+   451→
+   452→  @@unique([officeProfileId, lawyerProfileId])
+   453→}
+   454→
+   455→// ==================== REFERENCE DATA ====================
+   456→
+   457→model PracticeArea {
+   458→  id                  String            @id @default(cuid())
+   459→  name                String
+   460→  nameEn              String
+   461→  description         String?
+   462→  icon                String?
+   463→  order               Int               @default(0)
+   464→  isActive            Boolean           @default(true)
+   465→
+   466→  createdAt           DateTime           @default(now())
+   467→  updatedAt           DateTime           @updatedAt
+   468→}
+   469→
+   470→model Skill {
+   471→  id                  String            @id @default(cuid())
+   472→  name                String
+   473→  nameEn              String
+   474→  practiceAreaId      String?
+   475→  order               Int               @default(0)
+   476→  isActive            Boolean           @default(true)
+   477→
+   478→  createdAt           DateTime           @default(now())
+   479→  updatedAt           DateTime           @updatedAt
+   480→}
+   481→
+   482→model Language {
+   483→  id                  String            @id @default(cuid())
+   484→  name                String
+   485→  nameEn              String
+   486→  code                String            @unique
+   487→  proficiencyLevels   String?
+   488→  isActive            Boolean           @default(true)
+   489→
+   490→  createdAt           DateTime           @default(now())
+   491→  updatedAt           DateTime           @updatedAt
+   492→}
+   493→
+   494→model Governorate {
+   495→  id                  String            @id @default(cuid())
+   496→  name                String
+   497→  nameEn              String
+   498→  code                String            @unique
+   499→  order               Int               @default(0)
+   500→  isActive            Boolean           @default(true)
+   501→
+   502→  cities              City[]
+   503→  lawyers             LawyerProfile[]
+   504→  offices             OfficeProfile[]
+   505→  branches            OfficeBranch[]
+   506→  courts              Court[]
+   507→  opportunities       Opportunity[]
+   508→
+   509→  createdAt           DateTime           @default(now())
+   510→  updatedAt           DateTime           @updatedAt
+   511→}
+   512→
+   513→model City {
+   514→  id                  String            @id @default(cuid())
+   515→  governorateId       String
+   516→  name                String
+   517→  nameEn              String
+   518→  order               Int               @default(0)
+   519→  isActive            Boolean           @default(true)
+   520→
+   521→  governorate         Governorate        @relation(fields: [governorateId], references: [id], onDelete: Cascade)
+   522→  lawyers             LawyerProfile[]
+   523→  offices             OfficeProfile[]
+   524→  branches            OfficeBranch[]
+   525→
+   526→  createdAt           DateTime           @default(now())
+   527→  updatedAt           DateTime           @updatedAt
+   528→
+   529→  @@index([governorateId])
+   530→}
+   531→
+   532→model Court {
+   533→  id                  String            @id @default(cuid())
+   534→  name                String
+   535→  nameEn              String
+   536→  type                String?
+   537→  governorateId       String?
+   538→  address             String?
+   539→  isActive            Boolean           @default(true)
+   540→
+   541→  governorate         Governorate?       @relation(fields: [governorateId], references: [id])
+   542→
+   543→  createdAt           DateTime           @default(now())
+   544→  updatedAt           DateTime           @updatedAt
+   545→
+   546→  @@index([governorateId])
+   547→}
+   548→
+   549→// ==================== OPPORTUNITIES & APPLICATIONS ====================
+   550→
+   551→model Opportunity {
+   552→  id                  String            @id @default(cuid())
+   553→  officeProfileId     String
+   554→  officeProfile       OfficeProfile      @relation(fields: [officeProfileId], references: [id], onDelete: Cascade)
+   555→  
+   556→  title               String
+   557→  description         String
+   558→  requirements        String?
+   559→  benefits            String?
+   560→  
+   561→  type                OpportunityType
+   562→  status              OpportunityStatus @default(DRAFT)
+   563→  
+   564→  isRemote            Boolean           @default(false)
+   565→  governorateId       String?
+   566→  cityId              String?
+   567→  courtsIds           String?
+   568→  
+   569→  practiceAreaIds     String?
+   570→  skillIds            String?
+   571→  experienceRequired  Int?
+   572→  barDegreeRequired   String?
+   573→  
+   574→  salaryMin           Int?
+   575→  salaryMax          Int?
+   576→  salaryType          String?
+   577→  isSalaryNegotiable  Boolean           @default(false)
+   578→  
+   579→  applicationDeadline DateTime?
+   580→  startDate           DateTime?
+   581→  endDate             DateTime?
+   582→  workingHours        String?
+   583→  
+   584→  applicationCount    Int               @default(0)
+   585→  viewsCount          Int               @default(0)
+   586→  savesCount          Int               @default(0)
+   587→  featuredUntil       DateTime?
+   588→  promoted            Boolean           @default(false)
+   589→  
+   590→  reviewedBy          String?
+   591→  reviewedAt          DateTime?
+   592→  rejectionReason     String?
+   593→
+   594→  applications        Application[]
+   595→  savedBy             SavedOpportunity[]
+   596→
+   597→  governorate         Governorate?       @relation(fields: [governorateId], references: [id])
+   598→
+   599→  createdAt           DateTime           @default(now())
+   600→  updatedAt           DateTime           @updatedAt
+   601→
+   602→  @@index([officeProfileId])
+   603→  @@index([status])
+   604→  @@index([type])
+   605→  @@index([governorateId])
+   606→  @@index([applicationDeadline])
+   607→}
+   608→
+   609→model Application {
+   610→  id                  String            @id @default(cuid())
+   611→  opportunityId       String
+   612→  opportunity         Opportunity        @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+   613→  lawyerProfileId     String
+   614→  lawyerProfile       LawyerProfile      @relation(fields: [lawyerProfileId], references: [id], onDelete: Cascade)
+   615→  userId              String
+   616→  user                User              @relation(fields: [userId], references: [id])
+   617→
+   618→  status              ApplicationStatus @default(SUBMITTED)
+   619→  
+   620→  coverLetter         String?
+   621→  expectedSalary      Int?
+   622→  availabilityNote    String?
+   623→  canStartImmediately Boolean           @default(false)
+   624→  preferredStartDate  DateTime?
+   625→  
+   626→  attachments         String?
+   627→  
+   628→  reviewedBy          String?
+   629→  reviewedAt          DateTime?
+   630→  reviewNotes         String?
+   631→  
+   632→  contactRequest      ContactRequest?
+   633→  
+   634→  hiredAt             DateTime?
+   635→  withdrawnAt         DateTime?
+   636→  rejectedAt          DateTime?
+   637→  withdrawnReason     String?
+   638→
+   639→  createdAt           DateTime           @default(now())
+   640→  updatedAt           DateTime           @updatedAt
+   641→
+   642→  @@index([opportunityId])
+   643→  @@index([lawyerProfileId])
+   644→  @@index([userId])
+   645→  @@index([status])
+   646→
+   647→  @@unique([opportunityId, lawyerProfileId])
+   648→}
+   649→
+   650→model SavedOpportunity {
+   651→  id                  String            @id @default(cuid())
+   652→  opportunityId       String
+   653→  opportunity         Opportunity        @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+   654→  lawyerProfileId     String
+   655→  lawyerProfile       LawyerProfile      @relation(fields: [lawyerProfileId], references: [id], onDelete: Cascade)
+   656→
+   657→  createdAt           DateTime           @default(now())
+   658→
+   659→  @@unique([opportunityId, lawyerProfileId])
+   660→  @@index([lawyerProfileId])
+   661→}
+   662→
+   663→// ==================== CONTACT REQUEST SYSTEM ====================
+   664→
+   665→model ContactRequest {
+   666→  id                  String            @id @default(cuid())
+   667→  requesterUserId     String
+   668→  requesterUser       User              @relation("ContactRequester", fields: [requesterUserId], references: [id])
+   669→  targetUserId        String
+   670→  targetUser          User              @relation("ContactTarget", fields: [targetUserId], references: [id])
+   671→  targetLawyerProfileId String?
+   672→  targetLawyerProfile LawyerProfile?    @relation("LawyerContact", fields: [targetLawyerProfileId], references: [id])
+   673→  requesterOfficeProfileId String?
+   674→  requesterOfficeProfile OfficeProfile?  @relation("OfficeContact", fields: [requesterOfficeProfileId], references: [id])
+   675→  
+   676→  applicationId       String?            @unique
+   677→  application         Application?       @relation(fields: [applicationId], references: [id])
+   678→  
+   679→  message             String?
+   680→  status              ContactRequestStatus @default(PENDING)
+   681→  
+   682→  respondedAt         DateTime?
+   683→  respondedBy         String?
+   684→  responseMessage     String?
+   685→  
+   686→  expiresAt           DateTime?
+   687→  
+   688→  contactReveal       ContactReveal?
+   689→
+   690→  createdAt           DateTime           @default(now())
+   691→  updatedAt           DateTime           @updatedAt
+   692→
+   693→  @@index([requesterUserId])
+   694→  @@index([targetUserId])
+   695→  @@index([status])
+   696→}
+   697→
+   698→model ContactReveal {
+   699→  id                  String            @id @default(cuid())
+   700→  contactRequestId    String            @unique
+   701→  contactRequest      ContactRequest    @relation(fields: [contactRequestId], references: [id], onDelete: Cascade)
+   702→  
+   703→  revealedPhone       Boolean           @default(false)
+   704→  revealedEmail       Boolean           @default(false)
+   705→  revealedCv          Boolean           @default(false)
+   706→  revealedLinkedin    Boolean           @default(false)
+   707→  
+   708→  revealedAt          DateTime           @default(now())
+   709→  revealedBy          String?
+   710→
+   711→  createdAt           DateTime           @default(now())
+   712→
+   713→  @@index([contactRequestId])
+   714→}
+   715→
+   716→// ==================== NOTIFICATIONS ====================
+   717→
+   718→model Notification {
+   719→  id                  String            @id @default(cuid())
+   720→  userId              String
+   721→  user                User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+   722→  
+   723→  type                NotificationType
+   724→  title               String
+   725→  body                 String?
+   726→  data                String?
+   727→  imageUrl            String?
+   728→  link                String?
+   729→  
+   730→  isRead              Boolean           @default(false)
+   731→  readAt              DateTime?
+   732→
+   733→  createdAt           DateTime           @default(now())
+   734→
+   735→  @@index([userId])
+   736→  @@index([isRead])
+   737→  @@index([createdAt])
+   738→}
+   739→
+   740→// ==================== SUBSCRIPTIONS & PLANS ====================
+   741→
+   742→model Plan {
+   743→  id                  String            @id @default(cuid())
+   744→  name                String
+   745→  nameEn              String
+   746→  description         String?
+   747→  priceMonthly        Float             @default(0)
+   748→  priceYearly         Float             @default(0)
+   749→  currency            String            @default("EGP")
+   750→  
+   751→  maxActiveOpportunities Int            @default(1)
+   752→  maxTeamMembers        Int             @default(1)
+   753→  canAccessCandidateDb   Boolean         @default(false)
+   754→  featuredListings       Int             @default(0)
+   755→  prioritySupport        Boolean         @default(false)
+   756→  customBranding         Boolean         @default(false)
+   757→  apiAccess              Boolean         @default(false)
+   758→  
+   759→  features              String?
+   760→  isActive              Boolean           @default(true)
+   761→  order                 Int               @default(0)
+   762→
+   763→  subscriptions         Subscription[]
+   764→
+   765→  createdAt             DateTime           @default(now())
+   766→  updatedAt             DateTime           @updatedAt
+   767→}
+   768→
+   769→model Subscription {
+   770→  id                  String            @id @default(cuid())
+   771→  userId              String            @unique
+   772→  user                User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+   773→  planId              String
+   774→  plan                Plan              @relation(fields: [planId], references: [id])
+   775→
+   776→  status              SubscriptionStatus @default(TRIAL)
+   777→  
+   778→  startDate           DateTime           @default(now())
+   779→  endDate             DateTime?
+   780→  trialEndsAt         DateTime?
+   781→  cancelAtPeriodEnd   Boolean           @default(false)
+   782→  
+   783→  paymentMethod       String?
+   784→  externalSubscriptionId String?
+   785→  
+   786→  autoRenew           Boolean           @default(false)
+   787→
+   788→  createdAt           DateTime           @default(now())
+   789→  updatedAt           DateTime           @updatedAt
+   790→
+   791→  @@index([userId])
+   792→  @@index([planId])
+   793→  @@index([status])
+   794→}
+   795→
+   796→// ==================== REPORTS & MODERATION ====================
+   797→
+   798→model Report {
+   799→  id                  String            @id @default(cuid())
+   800→  reporterUserId      String
+   801→  reporterUser        User              @relation("Reporter", fields: [reporterUserId], references: [id])
+   802→  reportedUserId      String?
+   803→  reportedUser        User?             @relation("Reported", fields: [reportedUserId], references: [id])
+   804→  
+   805→  type                ReportType
+   806→  status              ReportStatus      @default(PENDING)
+   807→  
+   808→  subject             String
+   809→  subjectType         String?
+   810→  subjectId           String?
+   811→  
+   812→  description         String?
+   813→  evidenceUrls        String?
+   814→  
+   815→  reviewedBy          String?
+   816→  reviewedAt          DateTime?
+   817→  resolutionNotes     String?
+   818→  actionTaken         String?
+   819→
+   820→  createdAt           DateTime           @default(now())
+   821→  updatedAt           DateTime           @updatedAt
+   822→
+   823→  @@index([reporterUserId])
+   824→  @@index([reportedUserId])
+   825→  @@index([status])
+   826→  @@index([subjectType, subjectId])
+   827→}
+   828→
+   829→// ==================== AUDIT LOGS ====================
+   830→
+   831→model AuditLog {
+   832→  id                  String            @id @default(cuid())
+   833→  userId              String?
+   834→  user                User?             @relation(fields: [userId], references: [id])
+   835→  
+   836→  action              String
+   837→  entityType          String?
+   838→  entityId            String?
+   839→  
+   840→  oldValue            String?
+   841→  newValue            String?
+   842→  
+   843→  ipAddress           String?
+   844→  userAgent           String?
+   845→  
+   846→  metadata            String?
+   847→
+   848→  createdAt           DateTime           @default(now())
+   849→
+   850→  @@index([userId])
+   851→  @@index([action])
+   852→  @@index([entityType])
+   853→  @@index([createdAt])
+   854→}
+   855→
+   856→// ==================== PLATFORM SETTINGS ====================
+   857→
+   858→model PlatformSetting {
+   859→  id                  String            @id @default(cuid())
+   860→  key                 String            @unique
+   861→  value               String?
+   862→  description         String?
+   863→  category            String?
+   864→  isSecret            Boolean           @default(false)
+   865→  
+   866→  updatedBy           String?
+   867→  updatedAt           DateTime           @updatedAt
+   868→  createdAt           DateTime           @default(now())
+   869→}
+   870→
+   871→// ==================== CONSULTATION SYSTEM ====================
+   872→
+   873→model Consultation {
+   874→  id                  String            @id @default(cuid())
+   875→  clientId            String
+   876→  client              User              @relation("ConsultationClient", fields: [clientId], references: [id])
+   877→  lawyerId            String
+   878→  lawyer             User              @relation("ConsultationLawyer", fields: [lawyerId], references: [id])
+   879→  lawyerProfileId     String
+   880→  lawyerProfile      LawyerProfile     @relation(fields: [lawyerProfileId], references: [id])
+   881→  
+   882→  type                ConsultationType
+   883→  status              ConsultationStatus @default(PENDING)
+   884→  
+   885→  title               String
+   886→  description         String?
+   887→  category            String?
+   888→  
+   889→  scheduledAt         DateTime?
+   890→  durationMinutes     Int               @default(30)
+   891→  
+   892→  basePrice           Float
+   893→  platformFee         Float             @default(0)
+   894→  lawyerEarnings      Float             @default(0)
+   895→  totalPrice          Float
+   896→  currency            String            @default("EGP")
+   897→  
+   898→  paymentStatus       PaymentStatus     @default(PENDING)
+   899→  paymentId           String?
+   900→  paidAt              DateTime?
+   901→  
+   902→  clientNotes         String?
+   903→  lawyerNotes         String?
+   904→  caseDetails         String?
+   905→  documents           String?
+   906→  
+   907→  meetingLink         String?
+   908→  meetingType         String?            @default("chat") // chat, video, audio, in_person
+   909→  
+   910→  rating              Int?
+   911→  review              String?
+   912→  reviewedAt          DateTime?
+   913→  
+   914→  acceptedAt          DateTime?
+   915→  startedAt           DateTime?
+   916→  completedAt         DateTime?
+   917→  cancelledAt         DateTime?
+   918→  cancellationReason   String?
+   919→  cancelledBy         String?
+   920→  
+   921→  refundAmount        Float?
+   922→  refundReason        String?
+   923→  refundedAt          DateTime?
+   924→  
+   925→  messages            ConsultationMessage[]
+   926→  transaction         Transaction?
+   927→  
+   928→  createdAt           DateTime           @default(now())
+   929→  updatedAt           DateTime           @updatedAt
+   930→
+   931→  @@index([clientId])
+   932→  @@index([lawyerId])
+   933→  @@index([lawyerProfileId])
+   934→  @@index([status])
+   935→  @@index([paymentStatus])
+   936→  @@index([scheduledAt])
+   937→}
+   938→
+   939→model ConsultationMessage {
+   940→  id                  String            @id @default(cuid())
+   941→  consultationId      String
+   942→  consultation        Consultation       @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+   943→  senderId            String
+   944→  sender              User              @relation(fields: [senderId], references: [id])
+   945→  
+   946→  content             String
+   947→  messageType         String?            @default("text") // text, document, image, system
+   948→  attachmentUrl       String?
+   949→  attachmentName      String?
+   950→  isRead              Boolean           @default(false)
+   951→  readAt              DateTime?
+   952→  
+   953→  createdAt           DateTime           @default(now())
+   954→
+   955→  @@index([consultationId])
+   956→  @@index([senderId])
+   957→}
+   958→
+   959→model LawyerAvailability {
+   960→  id                  String            @id @default(cuid())
+   961→  lawyerProfileId     String
+   962→  lawyerProfile       LawyerProfile     @relation(fields: [lawyerProfileId], references: [id], onDelete: Cascade)
+   963→  
+   964→  dayOfWeek           Int               // 0 = Sunday, 6 = Saturday
+   965→  startTime           String            // "09:00"
+   966→  endTime             String            // "17:00"
+   967→  isAvailable         Boolean           @default(true)
+   968→  
+   969→  consultationTypes  String?           // JSON array of ConsultationType
+   970→  maxDailySessions    Int               @default(10)
+   971→  pricePer30Min       Float?
+   972→  pricePer60Min      Float?
+   973→  
+   974→  createdAt           DateTime           @default(now())
+   975→  updatedAt           DateTime           @updatedAt
+   976→
+   977→  @@index([lawyerProfileId])
+   978→  @@unique([lawyerProfileId, dayOfWeek, startTime])
+   979→}
+   980→
+   981→// ==================== PAYMENTS & TRANSACTIONS ====================
+   982→
+   983→model Transaction {
+   984→  id                  String            @id @default(cuid())
+   985→  consultationId      String?           @unique
+   986→  consultation        Consultation?      @relation(fields: [consultationId], references: [id])
+   987→  userId              String
+   988→  user                User              @relation(fields: [userId], references: [id])
+   989→  
+   990→  amount              Float
+   991→  platformFee         Float
+   992→  lawyerPayout        Float
+   993→  currency            String            @default("EGP")
+   994→  
+   995→  status              PaymentStatus     @default(PENDING)
+   996→  paymentMethod       String?           // card, wallet, bank_transfer
+   997→  externalRef         String?
+   998→  
+   999→  paidAt              DateTime?
+  1000→  processedAt         DateTime?
+  1001→  refundedAt          DateTime?
+  1002→  
+  1003→  metadata            String?
+  1004→  
+  1005→  createdAt           DateTime           @default(now())
+  1006→  updatedAt           DateTime           @updatedAt
+  1007→
+  1008→  @@index([userId])
+  1009→  @@index([status])
+  1010→  @@index([paidAt])
+  1011→}
+  1012→
+  1013→model PlatformCommission {
+  1014→  id                  String            @id @default(cuid())
+  1015→  
+  1016→  name                String
+  1017→  description         String?
+  1018→  
+  1019→  defaultPercentage   Float             @default(15.0) // 15% platform fee
+  1020→  consultationFee     Float             @default(0)    // Fixed fee per consultation
+  1021→  minFee              Float             @default(0)    // Minimum platform fee
+  1022→  maxFee              Float             @default(500)  // Maximum platform fee
+  1023→  
+  1024→  isActive            Boolean           @default(true)
+  1025→  
+  1026→  appliesTo           String?           @default("all") // all, consultation_only, marketplace_only
+  1027→  
+  1028→  createdAt           DateTime           @default(now())
+  1029→  updatedAt           DateTime           @updatedAt
+  1030→}
+  1031→
+  1032→model LawyerPayout {
+  1033→  id                  String            @id @default(cuid())
+  1034→  lawyerId            String
+  1035→  lawyer             User              @relation("LawyerPayout", fields: [lawyerId], references: [id])
+  1036→  
+  1037→  transactionIds      String            // JSON array of transaction IDs
+  1038→  totalAmount         Float
+  1039→  platformFees        Float
+  1040→  netAmount           Float
+  1041→  
+  1042→  status              String            @default("PENDING") // PENDING, PROCESSING, PAID, FAILED
+  1043→  requestedAt         DateTime           @default(now())
+  1044→  processedAt         DateTime?
+  1045→  paidAt              DateTime?
+  1046→  
+  1047→  paymentMethod       String?           // bank_transfer, wallet, etc.
+  1048→  accountDetails      String?           // Encrypted banking details
+  1049→  referenceNumber     String?
+  1050→  notes               String?
+  1051→  
+  1052→  createdAt           DateTime           @default(now())
+  1053→  updatedAt           DateTime           @updatedAt
+  1054→
+  1055→  @@index([lawyerId])
+  1056→  @@index([status])
+  1057→  @@index([requestedAt])
+  1058→}
+  1059→
+  1060→model WaitlistEntry {
+  1061→  id                  String            @id @default(cuid())
+  1062→  email               String            @unique
+  1063→  name                String?
+  1064→  userType            String?
+  1065→  organizationName    String?
+  1066→  referralSource      String?
+  1067→  message             String?
+  1068→  
+  1069→  invitedAt           DateTime?
+  1070→  inviteToken         String?           @unique
+  1071→  convertedAt         DateTime?
+  1072→  convertedUserId     String?
+  1073→
+  1074→  createdAt           DateTime           @default(now())
+  1075→  updatedAt           DateTime           @updatedAt
+  1076→
+  1077→  @@index([email])
+  1078→  @@index([inviteToken])
+  1079→}
+  1080→
