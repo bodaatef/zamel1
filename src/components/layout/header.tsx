@@ -12,6 +12,7 @@ import {
   User,
   Building2,
   Bell,
+  Video,
 } from "lucide-react";
 
 const navigation = [
@@ -23,6 +24,12 @@ const navigation = [
     name: "فرص العمل",
     href: "/opportunities",
     badge: "15+ فرصة",
+  },
+  {
+    name: "استشارات قانونية",
+    href: "/#consultations",
+    badge: "مباشر",
+    icon: Video,
   },
   {
     name: "للمحامين",
