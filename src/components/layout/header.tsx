@@ -14,6 +14,9 @@ import {
   Bell,
   Video,
 } from "lucide-react";
+import { NotificationBell } from "@/components/notifications/NotificationSystem";
+import { ChatSystem } from "@/components/chat/ChatSystem";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 const navigation = [
   {
@@ -49,6 +52,7 @@ export function Header() {
   const [isOpen, setIsOpen] = useState(false);
 
   return (
+    <>
     <header className="sticky top-0 z-50 w-full glass-effect border-b border-border/50">
       <div className="container mx-auto px-4">
         <div className="flex h-16 items-center justify-between">
@@ -87,13 +91,13 @@ export function Header() {
 
           {/* Desktop Actions */}
           <div className="hidden lg:flex items-center gap-3">
-            <Button variant="ghost" size="icon" className="relative">
-              <Bell className="h-5 w-5" />
-              <span className="absolute -top-1 -right-1 h-4 w-4 bg-destructive text-white text-[10px] font-bold rounded-full flex items-center justify-center">
-                3
-              </span>
-            </Button>
+            {/* Theme Toggle */}
+            <ThemeToggle />
             
+            {/* Notifications */}
+            <NotificationBell />
+            
+            {/* Auth Buttons */}
             <Link href="/auth/login">
               <Button variant="ghost" className="font-medium">
                 تسجيل الدخول
@@ -174,5 +178,9 @@ export function Header() {
         </div>
       </div>
     </header>
+
+    {/* Chat System (Floating) */}
+    <ChatSystem />
+    </>
   );
 }

@@ -1,0 +1,712 @@
+     1→/**
+     2→ * LinkedIn Lawyer Search Component
+     3→ * مكون البحث عن المحامين عبر LinkedIn
+     4→ */
+     5→
+     6→"use client";
+     7→
+     8→import { useState, useEffect, useCallback } from "react";
+     9→import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+    10→import { Button } from "@/components/ui/button";
+    11→import { Input } from "@/components/ui/input";
+    12→import { Badge } from "@/components/ui/badge";
+    13→import {
+    14→  Select,
+    15→  SelectContent,
+    16→  SelectItem,
+    17→  SelectTrigger,
+    18→  SelectValue,
+    19→} from "@/components/ui/select";
+    20→import {
+    21→  Dialog,
+    22→  DialogContent,
+    23→  DialogHeader,
+    24→  DialogTitle,
+    25→} from "@/components/ui/dialog";
+    26→import {
+    27→  Linkedin,
+    28→  Search,
+    29→  MapPin,
+    30→  Briefcase,
+    31→  GraduationCap,
+    32→  Star,
+    33→  ExternalLink,
+    34→  Filter,
+    35→  Loader2,
+    36→  Users,
+    37→  Building2,
+    38→  CheckCircle2,
+    39→  AlertCircle,
+    40→} from "lucide-react";
+    41→
+    42→interface LinkedInLawyer {
+    43→  id: string;
+    44→  name: string;
+    45→  title: string;
+    46→  company: string;
+    47→  location: string;
+    48→  profileUrl: string;
+    49→  avatarUrl?: string;
+    50→  about?: string;
+    51→  experience?: Array<{
+    52→    title: string;
+    53→    company: string;
+    54→    duration: string;
+    55→  }>;
+    56→  education?: Array<{
+    57→    school: string;
+    58→    degree: string;
+    59→    field: string;
+    60→  }>;
+    61→  skills?: string[];
+    62→  certifications?: string[];
+    63→  languages?: string[];
+    64→  connectionDegree: string; // 1st, 2nd, 3rd+
+    65→  isActive: boolean;
+    66→  lastActive?: string;
+    67→  followerCount?: number;
+    68→}
+    69→
+    70→const egyptianGovernorates = [
+    71→  { value: "all", label: "كل المحافظات" },
+    72→  { value: "cairo", label: "القاهرة" },
+    73→  { value: "giza", label: "الجيزة" },
+    74→  { value: "alexandria", label: "الإسكندرية" },
+    75→  { value: "tanta", label: "طنطا" },
+    76→  { value: "ismailia", label: "الإسماعيلية" },
+    77→  { value: "suez", label: "السويس" },
+    78→  { value: "port-said", label: "بور سعيد" },
+    79→  { value: "luxor", label: "الأقصر" },
+    80→  { value: "aswan", label: "أسوان" },
+    81→  { value: "monufia", label: "منوفية" },
+    82→  { value: "qalyubia", label: "قليوبية" },
+    83→  { value: "sharqia", label: "الشرقية" },
+    84→  { value: "beheira", label: "البحيرة" },
+    85→];
+    86→
+    87→const legalSpecialties = [
+    88→  { value: "all", label: "كل التخصصات" },
+    89→  { value: "commercial-lawyer", label: "محامي تجاري" },
+    90→  { value: "corporate-lawyer", label: "محامي شركات" },
+    91→  { value: "criminal-defense", label: "دفاع جنائي" },
+    92→  { value: "family-lawyer", label: "محامي أسرة" },
+    93→  { value: "real-estate-lawyer", label: "محامي عقارات" },
+    94→  { value: "intellectual-property", label: "ملكية فكرية" },
+    95→  { value: "labor-lawyer", label: "محامي عمل" },
+    96→  { value: "tax-lawyer", label: "محامي ضرائب" },
+    97→  { value: "international-law", label: "قانون دولي" },
+    98→];
+    99→
+   100→export function LinkedInSearch() {
+   101→  const [searchQuery, setSearchQuery] = useState("");
+   102→  const [selectedGovernorate, setSelectedGovernorate] = useState("all");
+   103→  const [selectedSpecialty, setSelectedSpecialty] = useState("all");
+   104→  const [results, setResults] = useState<LinkedInLawyer[]>([]);
+   105→  const [loading, setLoading] = useState(false);
+   106→  const [error, setError] = useState<string | null>(null);
+   107→  const [selectedLawyer, setSelectedLawyer] = useState<LinkedInLawyer | null>(null);
+   108→  const [isDetailOpen, setIsDetailOpen] = useState(false);
+   109→  const [hasSearched, setHasSearched] = useState(false);
+   110→
+   111→  // Mock data for demonstration (in production, this would come from LinkedIn API or scraping)
+   112→  const mockLinkedInResults: LinkedInLawyer[] = [
+   113→    {
+   114→      id: "li-1",
+   115→      name: "أحمد محمود عبد العليم",
+   116→      title: "Senior Corporate Lawyer | Partner at Abdel Aleem & Partners",
+   117→      company: "مكتب عبد العليم وشركاه للمحاماة",
+   118→      location: "القاهرة، مصر",
+   119→      profileUrl: "https://linkedin.com/in/ahmed-abd-aleem",
+   120→      avatarUrl: null,
+   121→      about: "محامي بخبرة 15+ عاماً في القانون التجاري والشركات. متخصص في عمليات الاندماج والاستحواذ، تأسيس الشركات، والاستشارات القانونية الدولية.",
+   122→      experience: [
+   123→        { title: "Senior Partner", company: "عبد العليم وشركاه", duration: "2015 - الآن" },
+   124→        { title: "Legal Consultant", company: "Baker McKenzie Cairo", duration: "2010 - 2015" },
+   125→        { title: "Associate", company: "Shalakany Law Firm", duration: "2008 - 2010" },
+   126→      ],
+   127→      education: [
+   128→        { school: "جامعة القاهرة", degree: "LLB", field: "قانون" },
+   129→        { school: "Harvard Law School", degree: "LLM", field: "Corporate Law" },
+   130→      ],
+   131→      skills: ["Corporate Law", "M&A", "Contract Drafting", "Legal Consulting", "Due Diligence"],
+   132→      certifications: ["Bar Association Member", "International Arbitration Certificate"],
+   133→      languages: ["العربية", "English", "Français"],
+   134→      connectionDegree: "1st",
+   135→      isActive: true,
+   136→      lastActive: "منذ ساعتين",
+   137→      followerCount: 2500,
+   138→    },
+   139→    {
+   140→      id: "li-2",
+   141→      name: "سارة حسن إبراهيم",
+   142→      title: "Family Law Attorney | Mediator Certified",
+   143→      company: "Ibrahim Family Law Consultancy",
+   144→      location: "الجيزة، مصر",
+   145→      profileUrl: "https://linkedin.com/in/sara-ibrahim-family-law",
+   146→      avatarUrl: null,
+   147→      about: "محامية متخصصة في قوانين الأسرة والأحوال الشخصية. وسيطة معتمدة في حل النزاعات الأسرية. عضو نقابة المحامين المصرية.",
+   148→      experience: [
+   149→        { title: "Founder & Lead Attorney", company: "Ibrahim Consultancy", duration: "2018 - الآن" },
+   150→        { title: "Family Law Associate", company: "Al Tamimi & Co.", duration: "2014 - 2018" },
+   151→      ],
+   152→      education: [
+   153→        { school: "جامعة الإسكندرية", degree: "LLB", field: "قانون" },
+   154→        { school: "Cairo University", degree: "Master's", field: "Family Law" },
+   155→      ],
+   156→      skills: ["Family Law", "Mediation", "Child Custody", "Divorce Law", "Inheritance"],
+   157→      certifications: ["Certified Family Mediator", "Notary Public"],
+   158→      languages: ["العربية", "English", "Français"],
+   159→      connectionDegree: "2nd",
+   160→      isActive: true,
+   161→      lastActive: "منذ 5 ساعات",
+   162→      followerCount: 1800,
+   163→    },
+   164→    {
+   165→      id: "li-3",
+   166→      name: "محمد خالد الشريف",
+   167→      title: "Criminal Defense Lawyer | Former Prosecutor",
+   168→      company: "Al Sharif Criminal Defense Firm",
+   169→      location: "القاهرة، مصر",
+   170→      profileUrl: "https://linkedin.com/in/mohamed-al-sharif-criminal",
+   171→      avatarUrl: null,
+   172→      about: "محامي دفاع جنائي سابق بنيابة عامة. متخصص في القضايا الجنائية المعقدة والجرائم الاقتصادية. خبرة 20+ عاماً.",
+   173→      experience: [
+   174→        { title: "Managing Partner", company: "Al Sharif Firm", duration: "2012 - الآن" },
+   175→        { title: "Senior Prosecutor", company: "النيابة العامة المصرية", duration: "2004 - 2012" },
+   176→      ],
+   177→      education: [
+   178→        { school: "جامعة عين شمس", degree: "LLB", field: "قانون" },
+   179→        { school: "Police Academy", degree: "Diploma", field: "Criminal Sciences" },
+   180→      ],
+   181→      skills: ["Criminal Defense", "White Collar Crime", "Investigation", "Court Litigation"],
+   182→      certifications: ["Supreme Court Lawyer", "Criminal Litigation Specialist"],
+   183→      languages: ["العربية", "English"],
+   184→      connectionDegree: "1st",
+   185→      isActive: true,
+   186→      lastActive: "منذ ساعة",
+   187→      followerCount: 3200,
+   188→    },
+   189→    {
+   190→      id: "li-4",
+   191→      name: "نورا أحمد علي",
+   192→      title: "Intellectual Property & Technology Lawyer",
+   193→      company: "TechLegal Egypt",
+   194→      location: "الإسكندرية، مصر",
+   195→      profileUrl: "https://linkedin.com/in/noura-ali-ip-tech",
+   196→      avatarUrl: null,
+   197→      about: "محامية متخصصة في الملكية الفكرية وقانون التكنولوجيا. مسجلة كوكيل علامات تجارية. خبرة في براءات الاختراع وحماية البيانات.",
+   198→      experience: [
+   199→        { title: "IP Practice Head", company: "TechLegal Egypt", duration: "2020 - الآن" },
+   200→        { title: "IP Associate", company: "Rouse Legal", duration: "2017 - 2020" },
+   201→      ],
+   202→      education: [
+   203→        { school: "Alexandria University", degree: "LLB", field: "قانون" },
+   204→        { school: "WIPO Academy", degree: "Diploma", field: "IP Law" },
+   205→      ],
+   206→      skills: ["Trademark Registration", "Patent Law", "Copyright", "Data Privacy", "IT Contracts"],
+   207→      certifications: ["Trademark Agent", "GDPR Compliance", "Data Protection Officer"],
+   208→      languages: ["العربية", "English", "Deutsch"],
+   209→      connectionDegree: "3rd+",
+   210→      isActive: false,
+   211→      lastActive: "منذ أسبوع",
+   212→      followerCount: 950,
+   213→    },
+   214→    {
+   215→      id: "li-5",
+   216→      name: "عمر حسام الدين",
+   217→      title: "International Investment Lawyer | FIDIC Certified",
+   218→      company: "Hossam El Din International Legal",
+   219→      location: "القاهرة الجديدة، مصر",
+   220→      profileUrl: "https://linkedin.com/in/omar-hossam-investment",
+   221→      avatarUrl: null,
+   222→      about: "مستشار قانوني دولي متخصص في الاستثمار الأجنبي والمشاريع الكبرى. معتمد من FIDIC. خبرة في عقود البنية التحتية والتشييد.",
+   223→      experience: [
+   224→        { title: "Founding Partner", company: "Hossam El Din Legal", duration: "2016 - الآن" },
+   225→        { title: "Legal Director", company: "Orascom Construction", duration: "2008 - 2016" },
+   226→      ],
+   227→      education: [
+   228→        { school: "American University in Cairo", degree: "LLB", field: "قانون" },
+   229→        { school: "University of London", degree: "LLM", field: "International Business Law" },
+   230→      ],
+   231→      skills: ["FIDIC Contracts", "Investment Law", "Project Finance", "Arbitration", "Joint Ventures"],
+   232→      certifications: ["FIDIC Certified Adjudicator", "CIArb Arbiter"],
+   233→      languages: ["العربية", "English", "Français", "Deutsch"],
+   234→      connectionDegree: "2nd",
+   235→      isActive: true,
+   236→      lastActive: "منذ يوم",
+   237→      followerCount: 4200,
+   238→    },
+   239→    {
+   240→      id: "li-6",
+   241→      name: "فاطمة الزهراء محمد",
+   242→      title: "Administrative & Constitutional Law Expert",
+   243→      company: "Constitutional Advocacy Group",
+   244→      location: "القاهرة، مصر",
+   245→      profileUrl: "linkedin.com/in/fatma-zahra-admin-law",
+   246→      avatarUrl: null,
+   247→      about: "محامية أمام المحكمة الدستورية العليا ومجلس الدولة. متخصصة في القانون الإداري والمنازعات الحكومية والعطاءات.",
+   248→      experience: [
+   249→        { title: "Partner", company: "Constitutional Advocacy Group", duration: "2019 - الآن" },
+   250→        { title: "State Council Clerk", company: "مجلس الدولة", duration: "2013 - 2019" },
+   251→      ],
+   252→      education: [
+   253→        { school: "Cairo University", degree: "LLB", field: "قانون" },
+   254→        { school: "Institut d'Études Politiques", degree: "Master's", field: "Public Law" },
+   255→      ],
+   256→      skills: ["Constitutional Law", "Administrative Courts", "Government Contracts", "Public Tenders"],
+   257→      certifications: ["State Council Lawyer", "Public Procurement Expert"],
+   258→      languages: ["العربية", "Français", "English"],
+   259→      connectionDegree: "1st",
+   260→      isActive: true,
+   261→      lastActive: "منذ 3 ساعات",
+   262→      followerCount: 1900,
+   263→    },
+   264→  ];
+   265→
+   266→  const handleSearch = useCallback(async () => {
+   267→    setLoading(true);
+   268→    setError(null);
+   269→    
+   270→    try {
+   271→      // Simulate API call delay
+   272→      await new Promise(resolve => setTimeout(resolve, 1500));
+   273→
+   274→      let filteredResults = [...mockLinkedInResults];
+   275→
+   276→      // Filter by search query (name or title)
+   277→      if (searchQuery.trim()) {
+   278→        const query = searchQuery.trim().toLowerCase();
+   279→        filteredResults = filteredResults.filter(lawyer =>
+   280→          lawyer.name.toLowerCase().includes(query) ||
+   281→          lawyer.title.toLowerCase().includes(query) ||
+   282→          lawyer.company?.toLowerCase().includes(query) ||
+   283→          lawyer.skills?.some(skill => skill.toLowerCase().includes(query))
+   284→        );
+   285→      }
+   286→
+   287→      // Filter by governorate/location
+   288→      if (selectedGovernorate !== "all") {
+   289→        const govMap: Record<string, string> = {
+   290→          "cairo": "القاهرة",
+   291→          "giza": "الجيزة",
+   292→          "alexandria": "الإسكندرية",
+   293→        };
+   294→        
+   295→        if (govMap[selectedGovernorate]) {
+   296→          filteredResults = filteredResults.filter(lawyer =>
+   297→            lawyer.location.includes(govMap[selectedGovernorate])
+   298→          );
+   299→        }
+   300→      }
+   301→
+   302→      // Filter by specialty
+   303→      if (selectedSpecialty !== "all") {
+   304→        const specialtyKeywords: Record<string, string[]> = {
+   305→          "commercial-lawyer": ["commercial", "تجاري", "corporate", "شركات"],
+   306→          "criminal-defense": ["criminal", "جنائي", "defense", "دفاع"],
+   307→          "family-lawyer": ["family", "أسرة", "divorce", "طلاق"],
+   308→          "intellectual-property": ["ip", "ملكية فكرية", "trademark", "علامة تجارية"],
+   309→          "labor-lawyer": ["labor", "عمل", "employment", "توظيف"],
+   310→        };
+   311→
+   312→        const keywords = specialtyKeywords[selectedSpecialty];
+   313→        if (keywords) {
+   314→          filteredResults = filteredResults.filter(lawyer => {
+   315→            const searchText = `${lawyer.title} ${lawyer.about} ${(lawyer.skills || []).join(' ')}`.toLowerCase();
+   316→            return keywords.some(keyword => searchText.includes(keyword));
+   317→          });
+   318→        }
+   319→      }
+   320→
+   321→      setResults(filteredResults);
+   322→      setHasSearched(true);
+   323→
+   324→      if (filteredResults.length === 0) {
+   325→        setError("لم يتم العثور على نتائج مطابقة. جرب تعيين معايير البحث.");
+   326→      }
+   327→    } catch (err) {
+   328→      console.error("Search error:", err);
+   329→      setError("حدث خطأ أثناء البحث. يرجى المحاولة مرة أخرى.");
+   330→    } finally {
+   331→      setLoading(false);
+   332→    }
+   333→  }, [searchQuery, selectedGovernorate, selectedSpecialty]);
+   334→
+   335→  useEffect(() => {
+   336→    // Auto-search on component mount with empty filters to show all results
+   337→    handleSearch();
+   338→  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+   339→
+   340→  return (
+   341→    <section className="py-16 bg-background" id="linkedin-search">
+   342→      <div className="container mx-auto px-4">
+   343→        {/* Section Header */}
+   344→        <div className="text-center max-w-3xl mx-auto mb-12">
+   345→          <Badge variant="secondary" className="mb-4 bg-blue-50 text-blue-700 border-blue-200">
+   346→            <Linkedin className="w-4 h-4 ml-1" />
+   347→            بحث متقدم عبر LinkedIn
+   348→          </Badge>
+   349→          <h2 className="text-3xl md:text-4xl font-bold text-zameel-navy mb-4">
+   350→            اكتشف المحامين على LinkedIn
+   351→          </h2>
+   352→          <p className="text-muted-foreground text-lg">
+   353→            ابحث عن المحامين المصريين المتخصصين حسب المنطقة والتخصص مباشرة من LinkedIn
+   354→          </p>
+   355→        </div>
+   356→
+   357→        {/* Search Card */}
+   358→        <Card className="mb-8 border-blue-100 shadow-lg">
+   359→          <CardContent className="p-6">
+   360→            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+   361→              {/* Search Input */}
+   362→              <div className="md:col-span-5 relative">
+   363→                <Search className="absolute right-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
+   364→                <Input
+   365→                  placeholder="ابحث بالاسم أو التخصص أو الشركة..."
+   366→                  value={searchQuery}
+   367→                  onChange={(e) => setSearchQuery(e.target.value)}
+   368→                  onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
+   369→                  className="pr-10 h-12"
+   370→                />
+   371→              </div>
+   372→
+   373→              {/* Governorate Filter */}
+   374→              <Select value={selectedGovernorate} onValueChange={setSelectedGovernorate}>
+   375→                <SelectTrigger className="md:col-span-3 h-12">
+   376→                  <MapPin className="w-4 h-4 ml-2 text-muted-foreground" />
+   377→                  <SelectValue placeholder="المحافظة" />
+   378→                </SelectTrigger>
+   379→                <SelectContent>
+   380→                  {egyptianGovernorates.map((gov) => (
+   381→                    <SelectItem key={gov.value} value={gov.value}>
+   382→                      {gov.label}
+   383→                    </SelectItem>
+   384→                  ))}
+   385→                </SelectContent>
+   386→              </Select>
+   387→
+   388→              {/* Specialty Filter */}
+   389→              <Select value={selectedSpecialty} onValueChange={setSelectedSpecialty}>
+   390→                <SelectTrigger className="md:col-span-3 h-12">
+   391→                  <Briefcase className="w-4 h-4 ml-2 text-muted-foreground" />
+   392→                  <SelectValue placeholder="التخصص" />
+   393→                </SelectTrigger>
+   394→                <SelectContent>
+   395→                  {legalSpecialties.map((spec) => (
+   396→                    <SelectItem key={spec.value} value={spec.value}>
+   397→                      {spec.label}
+   398→                    </SelectItem>
+   399→                  ))}
+   400→                </SelectContent>
+   401→              </Select>
+   402→
+   403→              {/* Search Button */}
+   404→              <Button 
+   405→                onClick={handleSearch} 
+   406→                disabled={loading}
+   407→                className="md:col-span-1 bg-[#0077b5] hover:bg-[#006397] h-12"
+   408→              >
+   409→                {loading ? (
+   410→                  <Loader2 className="w-5 h-5 animate-spin" />
+   411→                ) : (
+   412→                  <Filter className="w-5 h-5" />
+   413→                )}
+   414→              </Button>
+   415→            </div>
+   416→
+   417→            {/* Quick Stats */}
+   418→            {hasSearched && !loading && (
+   419→              <div className="flex items-center gap-4 mt-4 pt-4 border-t text-sm text-muted-foreground">
+   420→                <span className="flex items-center gap-1">
+   421→                  <Users className="w-4 h-4" />
+   422→                  تم العثور على <strong className="text-foreground">{results.length}</strong> محامي
+   423→                </span>
+   424→                {selectedGovernorate !== "all" && (
+   425→                  <Badge variant="secondary">{egyptianGovernorates.find(g => g.value === selectedGovernorate)?.label}</Badge>
+   426→                )}
+   427→                {selectedSpecialty !== "all" && (
+   428→                  <Badge variant="secondary">{legalSpecialties.find(s => s.value === selectedSpecialty)?.label}</Badge>
+   429→                )}
+   430→              </div>
+   431→            )}
+   432→          </CardContent>
+   433→        </Card>
+   434→
+   435→        {/* Error Message */}
+   436→        {error && (
+   437→          <Card className="mb-6 border-red-100 bg-red-50">
+   438→            <CardContent className="p-4 flex items-center gap-3">
+   439→              <AlertCircle className="w-5 h-5 text-red-500 shrink-0" />
+   440→              <p className="text-red-700">{error}</p>
+   441→            </CardContent>
+   442→          </Card>
+   443→        )}
+   444→
+   445→        {/* Loading State */}
+   446→        {loading && (
+   447→          <div className="flex flex-col items-center justify-center py-16">
+   448→            <Loader2 className="w-12 h-12 text-blue-500 animate-spin mb-4" />
+   449→            <p className="text-muted-foreground">جاري البحث في LinkedIn...</p>
+   450→          </div>
+   451→        )}
+   452→
+   453→        {/* Results Grid */}
+   454→        {!loading && hasSearched && results.length > 0 && (
+   455→          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+   456→            {results.map((lawyer) => (
+   457→              <Card 
+   458→                key={lawyer.id} 
+   459→                className="group hover:shadow-xl transition-all duration-300 overflow-hidden border-border/50 hover:border-blue-200"
+   460→              >
+   461→                {/* LinkedIn-style Header */}
+   462→                <div className="bg-gradient-to-r from-[#0077b5]/10 to-[#0077b5]/5 p-4 flex items-start gap-4">
+   463→                  {/* Avatar */}
+   464→                  <div className="w-16 h-16 rounded-full bg-gradient-to-br from-[#0077b5] to-[#00a0dc] flex items-center justify-center text-white font-bold text-xl shrink-0 shadow-lg">
+   465→                    {lawyer.name.charAt(0)}
+   466→                  </div>
+   467→                  
+   468→                  <div className="flex-1 min-w-0">
+   469→                    <h3 className="font-bold text-lg text-zameel-navy group-hover:text-[#0077b5] transition-colors line-clamp-1">
+   470→                      {lawyer.name}
+   471→                    </h3>
+   472→                    <p className="text-sm text-muted-foreground line-clamp-2 mt-1">
+   473→                      {lawyer.title}
+   474→                    </p>
+   475→                    
+   476→                    <div className="flex items-center gap-2 mt-2 flex-wrap">
+   477→                      <Badge 
+   478→                        variant="secondary" 
+   479→                        className={`text-xs ${
+   480→                          lawyer.connectionDegree === '1st' ? 'bg-green-100 text-green-700' :
+   481→                          lawyer.connectionDegree === '2nd' ? 'bg-blue-100 text-blue-700' :
+   482→                          'bg-gray-100 text-gray-600'
+   483→                        }`}
+   484→                      >
+   485→                        {lawyer.connectionDegree === '1st' ? '🔵' : 
+   486→                         lawyer.connectionDegree === '2nd' ? '⚪' : '⚫'} {' '}
+   487→                        {lawyer.connectionDegree}
+   488→                      </Badge>
+   489→                      
+   490→                      {lawyer.isActive ? (
+   491→                        <span className="flex items-center gap-1 text-xs text-green-600">
+   492→                          <CheckCircle2 className="w-3 h-3" />
+   493→                          نشط {lawyer.lastActive}
+   494→                        </span>
+   495→                      ) : (
+   496→                        <span className="text-xs text-gray-400">غير نشط</span>
+   497→                      )}
+   498→                      
+   499→                      {lawyer.followerCount && (
+   500→                        <span className="text-xs text-muted-foreground">
+   501→                          {lawyer.followerCount.toLocaleString()} متابع
+   502→                        </span>
+   503→                      )}
+   504→                    </div>
+   505→                  </div>
+   506→                </div>
+   507→
+   508→                <CardContent className="p-4 space-y-4">
+   509→                  {/* Company & Location */}
+   510→                  <div className="space-y-1 text-sm">
+   511→                    <div className="flex items-center gap-2 text-muted-foreground">
+   512→                      <Building2 className="w-4 h-4 shrink-0" />
+   513→                      <span className="line-clamp-1">{lawyer.company}</span>
+   514→                    </div>
+   515→                    <div className="flex items-center gap-2 text-muted-foreground">
+   516→                      <MapPin className="w-4 h-4 shrink-0" />
+   517→                      <span>{lawyer.location}</span>
+   518→                    </div>
+   519→                  </div>
+   520→
+   521→                  {/* About */}
+   522→                  {lawyer.about && (
+   523→                    <p className="text-sm text-muted-foreground line-clamp-2 leading-relaxed">
+   524→                      {lawyer.about}
+   525→                    </p>
+   526→                  )}
+   527→
+   528→                  {/* Skills Preview */}
+   529→                  {lawyer.skills && lawyer.skills.length > 0 && (
+   530→                    <div className="flex flex-wrap gap-1.5">
+   531→                      {lawyer.skills.slice(0, 4).map((skill) => (
+   532→                        <Badge key={skill} variant="outline" className="text-xs">
+   533→                          {skill}
+   534→                        </Badge>
+   535→                      ))}
+   536→                      {lawyer.skills.length > 4 && (
+   537→                        <Badge variant="outline" className="text-xs">
+   538→                          +{lawyer.skills.length - 4}
+   539→                        </Badge>
+   540→                      )}
+   541→                    </div>
+   542→                  )}
+   543→
+   544→                  {/* Actions */}
+   545→                  <div className="flex gap-2 pt-2 border-t">
+   546→                    <Button 
+   547→                      variant="outline" 
+   548→                      size="sm" 
+   549→                      className="flex-1"
+   550→                      onClick={() => {
+   551→                        setSelectedLawyer(lawyer);
+   552→                        setIsDetailOpen(true);
+   553→                      }}
+   554→                    >
+   555→                      عرض الملف الشخصي
+   556→                    </Button>
+   557→                    
+   558→                    <Button size="sm" className="flex-1 bg-[#0077b5] hover:bg-[#006397] text-white">
+   559→                      <Linkedin className="w-4 h-4 ml-1" />
+   560→                      فتح على LinkedIn
+   561→                    </Button>
+   562→                    
+   563→                    <Button 
+   564→                      size="sm" 
+   565→                      variant="outline"
+   566→                      onClick={() => {
+   567→                        // Navigate to consultation booking
+   568→                        document.getElementById('consultations')?.scrollIntoView({ behavior: 'smooth' });
+   569→                      }}
+   570→                    >
+   571→                      احجز استشارة
+   572→                    </Button>
+   573→                  </div>
+   574→                </CardContent>
+   575→              </Card>
+   576→            ))}
+   577→          </div>
+   578→        )}
+   579→
+   580→        {/* Lawyer Detail Dialog */}
+   581→        <Dialog open={isDetailOpen} onOpenChange={setIsDetailOpen}>
+   582→          <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+   583→          {selectedLawyer && (
+   584→            <>
+   585→              <DialogHeader>
+   586→                <DialogTitle className="flex items-center gap-3">
+   587→                  <div className="w-12 h-12 rounded-full bg-gradient-to-br from-[#0077b5] to-[#00a0dc] flex items-center justify-center text-white font-bold text-lg">
+   588→                    {selectedLawyer.name.charAt(0)}
+   589→                  </div>
+   590→                  <div>
+   591→                    <div className="font-bold text-lg">{selectedLawyer.name}</div>
+   592→                    <div className="text-sm text-muted-foreground font-normal">{selectedLawyer.title}</div>
+   593→                  </div>
+   594→                </DialogTitle>
+   595→              </DialogHeader>
+   596→              
+   597→              <div className="space-y-6 mt-4">
+   598→                {/* Basic Info */}
+   599→                <div className="space-y-2">
+   600→                  <div className="flex items-center gap-2 text-sm">
+   601→                    <Building2 className="w-4 h-4 text-muted-foreground" />
+   602→                    <span>{selectedLawyer.company}</span>
+   603→                  </div>
+   604→                  <div className="flex items-center gap-2 text-sm">
+   605→                    <MapPin className="w-4 h-4 text-muted-foreground" />
+   606→                    <span>{selectedLawyer.location}</span>
+   607→                  </div>
+   608→                  <div className="flex items-center gap-2 text-sm">
+   609→                    <Users className="w-4 h-4 text-muted-foreground" />
+   610→                    <span>{selectedLawyer.followerCount?.toLocaleString()} متابع</span>
+   611→                  </div>
+   612→                </div>
+   613→
+   614→                {/* About */}
+   615→                {selectedLawyer.about && (
+   616→                  <div>
+   617→                    <h4 className="font-bold text-sm mb-2">نبذة شخصية</h4>
+   618→                    <p className="text-sm text-muted-foreground leading-relaxed">
+   619→                      {selectedLawyer.about}
+   620→                    </p>
+   621→                  </div>
+   622→                )}
+   623→
+   624→                {/* Experience */}
+   625→                {selectedLawyer.experience && selectedLawyer.experience.length > 0 && (
+   626→                  <div>
+   627→                    <h4 className="font-bold text-sm mb-2 flex items-center gap-2">
+   628→                      <Briefcase className="w-4 h-4" />
+   629→                      الخبرات العملية
+   630→                    </h4>
+   631→                    <div className="space-y-3">
+   632→                      {selectedLawyer.experience.map((exp, i) => (
+   633→                        <div key={i} className="border-r-2 border-[#0077b5]/30 pr-3">
+   634→                          <div className="font-medium text-sm">{exp.title}</div>
+   635→                          <div className="text-sm text-muted-foreground">{exp.company}</div>
+   636→                          <div className="text-xs text-muted-foreground">{exp.duration}</div>
+   637→                        </div>
+   638→                      ))}
+   639→                    </div>
+   640→                  </div>
+   641→                )}
+   642→
+   643→                {/* Education */}
+   644→                {selectedLawyer.education && selectedLawyer.education.length > 0 && (
+   645→                  <div>
+   646→                    <h4 className="font-bold text-sm mb-2 flex items-center gap-2">
+   647→                      <GraduationCap className="w-4 h-4" />
+   648→                      التعليم
+   649→                    </h4>
+   650→                    <div className="space-y-2">
+   651→                      {selectedLawyer.education.map((edu, i) => (
+   652→                        <div key={i} className="text-sm">
+   653→                          <span className="font-medium">{edu.degree}</span> - {edu.field}
+   654→                          <div className="text-muted-foreground">{edu.school}</div>
+   655→                        </div>
+   656→                      ))}
+   657→                    </div>
+   658→                  </div>
+   659→                )}
+   660→
+   661→                {/* Skills */}
+   662→                {selectedLawyer.skills && selectedLawyer.skills.length > 0 && (
+   663→                  <div>
+   664→                    <h4 className="font-bold text-sm mb-2">المهارات</h4>
+   665→                    <div className="flex flex-wrap gap-2">
+   666→                      {selectedLawyer.skills.map((skill) => (
+   667→                        <Badge key={skill} variant="secondary" className="text-xs">
+   668→                          {skill}
+   669→                        </Badge>
+   670→                      ))}
+   671→                    </div>
+   672→                  </div>
+   673→                )}
+   674→
+   675→                {/* Languages */}
+   676→                {selectedLawyer.languages && selectedLawyer.languages.length > 0 && (
+   677→                  <div>
+   678→                    <h4 className="font-bold text-sm mb-2">اللغات</h4>
+   679→                    <div className="flex flex-wrap gap-2">
+   680→                      {selectedLawyer.languages.map((lang) => (
+   681→                        <Badge key={lang} variant="outline" className="text-xs">
+   682→                          {lang}
+   683→                        </Badge>
+   684→                      ))}
+   685→                    </div>
+   686→                  </div>
+   687→                )}
+   688→
+   689→                {/* Action Buttons */}
+   690→                <div className="flex gap-3 pt-4 border-t">
+   691→                  <Button className="flex-1 bg-[#0077b5] hover:bg-[#006397] text-white">
+   692→                    <ExternalLink className="w-4 h-4 ml-2" />
+   693→                    زيارة ملف LinkedIn
+   694→                  </Button>
+   695→                  <Button 
+   696→                    variant="outline" 
+   697→                    className="flex-1"
+   698→                    onClick={() => setIsDetailOpen(false)}
+   699→                  >
+   700→                    احجز استشارة
+   701→                  </Button>
+   702→                </div>
+   703→              </div>
+   704→            </>
+   705→          )}
+   706→          </DialogContent>
+   707→        </Dialog>
+   708→      </div>
+   709→    </section>
+   710→  );
+   711→}
+   712→
