@@ -31,6 +31,7 @@ import {
   Video,
 } from "lucide-react";
 import { ConsultationSection } from "@/components/consultations/ConsultationSection";
+import { LinkedInSearch } from "@/components/linkedin-search/LinkedInSearch";
 
 // Mock data for opportunities
 const featuredOpportunities = [
@@ -387,6 +388,9 @@ export default function HomePage() {
 
       {/* Legal Consultations Section */}
       <ConsultationSection />
+
+      {/* LinkedIn Lawyer Search */}
+      <LinkedInSearch />
 
       {/* For Lawyers & Offices CTA */}
       <section className="py-16 bg-background">

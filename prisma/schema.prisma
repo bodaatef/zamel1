@@ -300,6 +300,10 @@ model LawyerProfile {
   
   websiteUrl          String?
   linkedinUrl         String?
+  linkedinId          String?           @unique  // LinkedIn ID for API integration
+  linkedinVerified     Boolean           @default(false)
+  linkedinConnectedAt  DateTime?
+  linkedinData         String?           // JSON - cached LinkedIn profile data
   portfolioUrl        String?
   cvUrl               String?
   
