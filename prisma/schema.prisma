@@ -175,6 +175,37 @@ enum PlatformMode {
   MAINTENANCE
 }
 
+enum ConsultationStatus {
+  PENDING
+  ACCEPTED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  EXPIRED
+  REFUNDED
+}
+
+enum ConsultationType {
+  LEGAL_ADVICE
+  CONTRACT_REVIEW
+  BUSINESS_CONSULTATION
+  FAMILY_LAW
+  REAL_ESTATE
+  CRIMINAL_LAW
+  LABOR_LAW
+  INTELLECTUAL_PROPERTY
+  TAX_ADVICE
+  OTHER
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
 enum VerificationStatus {
   NOT_SUBMITTED
   PENDING
@@ -211,6 +242,11 @@ model User {
   auditLogs          AuditLog[]
   subscription       Subscription?
   officeMemberships  OfficeMember[]
+  consultationsAsClient Consultation[] @relation("ConsultationClient")
+  consultationsAsLawyer Consultation[] @relation("ConsultationLawyer")
+  consultationMessages ConsultationMessage[]
+  transactions        Transaction[]
+  lawyerPayouts      LawyerPayout[]    @relation("LawyerPayout")
 
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
@@ -276,6 +312,8 @@ model LawyerProfile {
   applications        Application[]
   contactRequestsAsTarget ContactRequest[] @relation("LawyerContact")
   savedOpportunities  SavedOpportunity[]
+  consultations       Consultation[]
+  availabilitySlots   LawyerAvailability[]
   
   governorate         Governorate?       @relation(fields: [governorateId], references: [id])
   city                City?              @relation(fields: [cityId], references: [id])
@@ -824,6 +862,195 @@ model PlatformSetting {
   updatedBy           String?
   updatedAt           DateTime           @updatedAt
   createdAt           DateTime           @default(now())
+}
+
+// ==================== CONSULTATION SYSTEM ====================
+
+model Consultation {
+  id                  String            @id @default(cuid())
+  clientId            String
+  client              User              @relation("ConsultationClient", fields: [clientId], references: [id])
+  lawyerId            String
+  lawyer             User              @relation("ConsultationLawyer", fields: [lawyerId], references: [id])
+  lawyerProfileId     String
+  lawyerProfile      LawyerProfile     @relation(fields: [lawyerProfileId], references: [id])
+  
+  type                ConsultationType
+  status              ConsultationStatus @default(PENDING)
+  
+  title               String
+  description         String?
+  category            String?
+  
+  scheduledAt         DateTime?
+  durationMinutes     Int               @default(30)
+  
+  basePrice           Float
+  platformFee         Float             @default(0)
+  lawyerEarnings      Float             @default(0)
+  totalPrice          Float
+  currency            String            @default("EGP")
+  
+  paymentStatus       PaymentStatus     @default(PENDING)
+  paymentId           String?
+  paidAt              DateTime?
+  
+  clientNotes         String?
+  lawyerNotes         String?
+  caseDetails         String?
+  documents           String?
+  
+  meetingLink         String?
+  meetingType         String?            @default("chat") // chat, video, audio, in_person
+  
+  rating              Int?
+  review              String?
+  reviewedAt          DateTime?
+  
+  acceptedAt          DateTime?
+  startedAt           DateTime?
+  completedAt         DateTime?
+  cancelledAt         DateTime?
+  cancellationReason   String?
+  cancelledBy         String?
+  
+  refundAmount        Float?
+  refundReason        String?
+  refundedAt          DateTime?
+  
+  messages            ConsultationMessage[]
+  transaction         Transaction?
+  
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  @@index([clientId])
+  @@index([lawyerId])
+  @@index([lawyerProfileId])
+  @@index([status])
+  @@index([paymentStatus])
+  @@index([scheduledAt])
+}
+
+model ConsultationMessage {
+  id                  String            @id @default(cuid())
+  consultationId      String
+  consultation        Consultation       @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+  senderId            String
+  sender              User              @relation(fields: [senderId], references: [id])
+  
+  content             String
+  messageType         String?            @default("text") // text, document, image, system
+  attachmentUrl       String?
+  attachmentName      String?
+  isRead              Boolean           @default(false)
+  readAt              DateTime?
+  
+  createdAt           DateTime           @default(now())
+
+  @@index([consultationId])
+  @@index([senderId])
+}
+
+model LawyerAvailability {
+  id                  String            @id @default(cuid())
+  lawyerProfileId     String
+  lawyerProfile       LawyerProfile     @relation(fields: [lawyerProfileId], references: [id], onDelete: Cascade)
+  
+  dayOfWeek           Int               // 0 = Sunday, 6 = Saturday
+  startTime           String            // "09:00"
+  endTime             String            // "17:00"
+  isAvailable         Boolean           @default(true)
+  
+  consultationTypes  String?           // JSON array of ConsultationType
+  maxDailySessions    Int               @default(10)
+  pricePer30Min       Float?
+  pricePer60Min      Float?
+  
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  @@index([lawyerProfileId])
+  @@unique([lawyerProfileId, dayOfWeek, startTime])
+}
+
+// ==================== PAYMENTS & TRANSACTIONS ====================
+
+model Transaction {
+  id                  String            @id @default(cuid())
+  consultationId      String?           @unique
+  consultation        Consultation?      @relation(fields: [consultationId], references: [id])
+  userId              String
+  user                User              @relation(fields: [userId], references: [id])
+  
+  amount              Float
+  platformFee         Float
+  lawyerPayout        Float
+  currency            String            @default("EGP")
+  
+  status              PaymentStatus     @default(PENDING)
+  paymentMethod       String?           // card, wallet, bank_transfer
+  externalRef         String?
+  
+  paidAt              DateTime?
+  processedAt         DateTime?
+  refundedAt          DateTime?
+  
+  metadata            String?
+  
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  @@index([userId])
+  @@index([status])
+  @@index([paidAt])
+}
+
+model PlatformCommission {
+  id                  String            @id @default(cuid())
+  
+  name                String
+  description         String?
+  
+  defaultPercentage   Float             @default(15.0) // 15% platform fee
+  consultationFee     Float             @default(0)    // Fixed fee per consultation
+  minFee              Float             @default(0)    // Minimum platform fee
+  maxFee              Float             @default(500)  // Maximum platform fee
+  
+  isActive            Boolean           @default(true)
+  
+  appliesTo           String?           @default("all") // all, consultation_only, marketplace_only
+  
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+}
+
+model LawyerPayout {
+  id                  String            @id @default(cuid())
+  lawyerId            String
+  lawyer             User              @relation("LawyerPayout", fields: [lawyerId], references: [id])
+  
+  transactionIds      String            // JSON array of transaction IDs
+  totalAmount         Float
+  platformFees        Float
+  netAmount           Float
+  
+  status              String            @default("PENDING") // PENDING, PROCESSING, PAID, FAILED
+  requestedAt         DateTime           @default(now())
+  processedAt         DateTime?
+  paidAt              DateTime?
+  
+  paymentMethod       String?           // bank_transfer, wallet, etc.
+  accountDetails      String?           // Encrypted banking details
+  referenceNumber     String?
+  notes               String?
+  
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  @@index([lawyerId])
+  @@index([status])
+  @@index([requestedAt])
 }
 
 model WaitlistEntry {

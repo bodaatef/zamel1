@@ -28,7 +28,9 @@ import {
   Shield,
   Zap,
   ChevronLeft,
+  Video,
 } from "lucide-react";
+import { ConsultationSection } from "@/components/consultations/ConsultationSection";
 
 // Mock data for opportunities
 const featuredOpportunities = [
@@ -382,6 +384,9 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      {/* Legal Consultations Section */}
+      <ConsultationSection />
 
       {/* For Lawyers & Offices CTA */}
       <section className="py-16 bg-background">
