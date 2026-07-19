@@ -1,0 +1,848 @@
+// Zameel Platform - Legal Marketplace Database Schema
+// منصة زميل - السوق القانوني العربي
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ==================== ENUMS ====================
+
+enum UserRole {
+  SUPER_ADMIN
+  ADMIN
+  MODERATOR
+  LAW_STUDENT
+  LAW_GRADUATE
+  TRAINEE_LAWYER
+  REGISTERED_LAWYER
+  OFFICE_OWNER
+  OFFICE_RECRUITER
+  OFFICE_REVIEWER
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+  PENDING_VERIFICATION
+  BANNED
+}
+
+enum BarDegree {
+  NAZIH
+  QABIL
+  MUBAZI
+  MUNTAKHAB
+  MUSHAWWAD
+  MURATTIB
+}
+
+enum BarSection {
+  CAIRO
+  ALEXANDRIA
+  TANTA
+  ISMAILIA
+  MANSOURA
+  ZAGAZIG
+  BANHA
+  MINYA
+  ASSIUT
+  SOHAG
+  QENA
+  ASWAN
+  MONOFIA
+  BEHEIRA
+  GIZA
+  KALYUBIA
+  SHARQIA
+  DAQAHLIA
+  GHARBIA
+  KAFR_EL_SHEIKH
+  DAMIETTA
+  PORT_SAID
+  SUEZ
+  MATRUH
+  NORTH_SINAI
+  SOUTH_SINAI
+  FAYOUM
+  BENI_SUEIF
+  RED_SEA
+  NEW_VALLEY
+  HELWAN
+  OCTOBER_6
+}
+
+enum OpportunityType {
+  INTERNSHIP
+  FULL_TIME_JOB
+  PART_TIME_JOB
+  COURT_COVERAGE
+  CASE_WORK
+  CONSULTING
+  RESEARCH
+  DRAFTING
+  REMOTE_WORK
+  OTHER
+}
+
+enum OpportunityStatus {
+  DRAFT
+  PENDING_REVIEW
+  APPROVED
+  ACTIVE
+  PAUSED
+  CLOSED
+  FILLED
+  EXPIRED
+  REJECTED
+}
+
+enum ApplicationStatus {
+  SUBMITTED
+  VIEWED
+  SHORTLISTED
+  CONTACT_REQUESTED
+  CONTACT_APPROVED
+  CONTACT_REJECTED
+  INTERVIEW_SCHEDULED
+  HIRED
+  WITHDRAWN
+  REJECTED
+}
+
+enum ContactRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+  CANCELLED
+}
+
+enum SubscriptionPlan {
+  FREE
+  BASIC
+  PROFESSIONAL
+  ENTERPRISE
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  EXPIRED
+  CANCELLED
+  SUSPENDED
+  TRIAL
+}
+
+enum NotificationType {
+  APPLICATION_UPDATE
+  NEW_OPPORTUNITY
+  CONTACT_REQUEST
+  SYSTEM_ANNOUNCEMENT
+  VERIFICATION_STATUS
+  SUBSCRIPTION_UPDATE
+  PAYMENT_RECEIVED
+  REPORT_ACTION
+  OTHER
+}
+
+enum ReportStatus {
+  PENDING
+  UNDER_REVIEW
+  RESOLVED
+  DISMISSED
+  ACTION_TAKEN
+}
+
+enum ReportType {
+  FRAUD
+  INAPPROPRIATE_CONTENT
+  SPAM
+  HARASSMENT
+  FAKE_PROFILE
+  VIOLATION_OF_TERMS
+  OTHER
+}
+
+enum PlatformMode {
+  WAITLIST
+  CLOSED_BETA
+  LIVE
+  MAINTENANCE
+}
+
+enum VerificationStatus {
+  NOT_SUBMITTED
+  PENDING
+  UNDER_REVIEW
+  VERIFIED
+  REJECTED
+  NEEDS_CHANGES
+}
+
+// ==================== MODELS ====================
+
+model User {
+  id                String             @id @default(cuid())
+  email             String             @unique
+  passwordHash      String?
+  phone             String?            @unique
+  name              String
+  nameEn            String?
+  avatarUrl         String?
+  role              UserRole           @default(LAW_STUDENT)
+  status            UserStatus         @default(ACTIVE)
+  emailVerified     Boolean            @default(false)
+  emailVerifiedAt   DateTime?
+  lastLoginAt       DateTime?
+  
+  lawyerProfile     LawyerProfile?
+  officeProfile     OfficeProfile?
+  notifications     Notification[]
+  contactRequestsAsRequester  ContactRequest[] @relation("ContactRequester")
+  contactRequestsAsTarget    ContactRequest[] @relation("ContactTarget")
+  applications       Application[]
+  reportsSubmitted   Report[]            @relation("Reporter")
+  reportsAgainst     Report[]            @relation("Reported")
+  auditLogs          AuditLog[]
+  subscription       Subscription?
+  officeMemberships  OfficeMember[]
+
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  @@index([email])
+  @@index([role])
+  @@index([status])
+}
+
+model LawyerProfile {
+  id                  String            @id @default(cuid())
+  userId              String            @unique
+  user                User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  firstName           String
+  lastName            String
+  firstNameEn        String?
+  lastNameEn         String?
+  gender              String?
+  dateOfBirth         DateTime?
+  nationality         String?           @default("مصري")
+  nationalId          String?           @unique
+  
+  barNumber           String?
+  barDegree           BarDegree?
+  barSection          BarSection?
+  barRegistrationDate DateTime?
+  verificationStatus  VerificationStatus @default(NOT_SUBMITTED)
+  verifiedAt          DateTime?
+  verifiedBy          String?
+  
+  governorateId       String?
+  cityId              String?
+  address             String?
+  canRelocate         Boolean           @default(false)
+  preferredLocations  String?
+  
+  practiceAreaIds     String?
+  skillIds            String?
+  languageIds         String?
+  yearsOfExperience   Int               @default(0)
+  education           String?
+  bio                 String?
+  bioEn               String?
+  
+  employmentType      String?
+  expectedSalaryMin   Int?
+  expectedSalaryMax   Int?
+  availableFrom       DateTime?
+  isAvailable         Boolean           @default(true)
+  
+  websiteUrl          String?
+  linkedinUrl         String?
+  portfolioUrl        String?
+  cvUrl               String?
+  
+  profileViews        Int               @default(0)
+  savedCount          Int               @default(0)
+  applicationCount    Int               @default(0)
+  
+  barRecords          LawyerBarRecord[]
+  officeMembership    OfficeMember[]
+  applications        Application[]
+  contactRequestsAsTarget ContactRequest[] @relation("LawyerContact")
+  savedOpportunities  SavedOpportunity[]
+  
+  governorate         Governorate?       @relation(fields: [governorateId], references: [id])
+  city                City?              @relation(fields: [cityId], references: [id])
+
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  @@index([userId])
+  @@index([barNumber])
+  @@index([verificationStatus])
+  @@index([governorateId])
+}
+
+model LawyerBarRecord {
+  id                  String            @id @default(cuid())
+  lawyerProfileId     String
+  lawyerProfile       LawyerProfile      @relation(fields: [lawyerProfileId], references: [id], onDelete: Cascade)
+
+  barDegree           BarDegree
+  barNumber           String
+  barSection          BarSection
+  registrationDate    DateTime?
+  cardImageUrl        String?
+  cardBackImageUrl    String?
+  verified            Boolean           @default(false)
+  verifiedAt          DateTime?
+  notes               String?
+
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  @@index([lawyerProfileId])
+}
+
+model OfficeProfile {
+  id                  String            @id @default(cuid())
+  userId              String            @unique
+  user                User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  name                String
+  nameEn              String?
+  slug                String            @unique
+  description         String?
+  descriptionEn       String?
+  logoUrl             String?
+  coverImageUrl       String?
+  foundedYear         Int?
+  size                String?
+  
+  email               String?
+  phone               String?
+  websiteUrl          String?
+  
+  governorateId       String?
+  cityId              String?
+  address             String?
+  latitude            Float?
+  longitude           Float?
+  
+  practiceAreaIds     String?
+  courtIds            String?
+  
+  verificationStatus  VerificationStatus @default(NOT_SUBMITTED)
+  commercialRegister  String?
+  taxCard             String?
+  verifiedAt          DateTime?
+  
+  opportunityCount    Int               @default(0)
+  hireCount           Int               @default(0)
+  averageRating       Float             @default(0)
+  
+  branches            OfficeBranch[]
+  members             OfficeMember[]
+  opportunities       Opportunity[]
+  contactRequestsAsRequester ContactRequest[] @relation("OfficeContact")
+
+  governorate         Governorate?       @relation(fields: [governorateId], references: [id])
+  city                City?              @relation(fields: [cityId], references: [id])
+
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  @@index([userId])
+  @@index([slug])
+  @@index([verificationStatus])
+}
+
+model OfficeBranch {
+  id                  String            @id @default(cuid())
+  officeProfileId     String
+  officeProfile       OfficeProfile      @relation(fields: [officeProfileId], references: [id], onDelete: Cascade)
+
+  name                String
+  governorateId       String?
+  cityId              String?
+  address             String?
+  phone               String?
+  email               String?
+  isMainBranch        Boolean           @default(false)
+  
+  governorate         Governorate?       @relation(fields: [governorateId], references: [id])
+  city                City?              @relation(fields: [cityId], references: [id])
+
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  @@index([officeProfileId])
+}
+
+model OfficeMember {
+  id                  String            @id @default(cuid())
+  officeProfileId     String
+  officeProfile       OfficeProfile      @relation(fields: [officeProfileId], references: [id], onDelete: Cascade)
+  lawyerProfileId     String?
+  lawyerProfile       LawyerProfile?     @relation(fields: [lawyerProfileId], references: [id], onDelete: SetNull)
+  userId              String
+  user                User              @relation(fields: [userId], references: [id])
+
+  role                String            @default("MEMBER")
+  title               String?
+  status              String            @default("ACTIVE")
+  joinedAt            DateTime          @default(now())
+  permissions         String?
+
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  @@index([officeProfileId])
+  @@index([lawyerProfileId])
+  @@index([userId])
+
+  @@unique([officeProfileId, lawyerProfileId])
+}
+
+// ==================== REFERENCE DATA ====================
+
+model PracticeArea {
+  id                  String            @id @default(cuid())
+  name                String
+  nameEn              String
+  description         String?
+  icon                String?
+  order               Int               @default(0)
+  isActive            Boolean           @default(true)
+
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+}
+
+model Skill {
+  id                  String            @id @default(cuid())
+  name                String
+  nameEn              String
+  practiceAreaId      String?
+  order               Int               @default(0)
+  isActive            Boolean           @default(true)
+
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+}
+
+model Language {
+  id                  String            @id @default(cuid())
+  name                String
+  nameEn              String
+  code                String            @unique
+  proficiencyLevels   String?
+  isActive            Boolean           @default(true)
+
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+}
+
+model Governorate {
+  id                  String            @id @default(cuid())
+  name                String
+  nameEn              String
+  code                String            @unique
+  order               Int               @default(0)
+  isActive            Boolean           @default(true)
+
+  cities              City[]
+  lawyers             LawyerProfile[]
+  offices             OfficeProfile[]
+  branches            OfficeBranch[]
+  courts              Court[]
+  opportunities       Opportunity[]
+
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+}
+
+model City {
+  id                  String            @id @default(cuid())
+  governorateId       String
+  name                String
+  nameEn              String
+  order               Int               @default(0)
+  isActive            Boolean           @default(true)
+
+  governorate         Governorate        @relation(fields: [governorateId], references: [id], onDelete: Cascade)
+  lawyers             LawyerProfile[]
+  offices             OfficeProfile[]
+  branches            OfficeBranch[]
+
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  @@index([governorateId])
+}
+
+model Court {
+  id                  String            @id @default(cuid())
+  name                String
+  nameEn              String
+  type                String?
+  governorateId       String?
+  address             String?
+  isActive            Boolean           @default(true)
+
+  governorate         Governorate?       @relation(fields: [governorateId], references: [id])
+
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  @@index([governorateId])
+}
+
+// ==================== OPPORTUNITIES & APPLICATIONS ====================
+
+model Opportunity {
+  id                  String            @id @default(cuid())
+  officeProfileId     String
+  officeProfile       OfficeProfile      @relation(fields: [officeProfileId], references: [id], onDelete: Cascade)
+  
+  title               String
+  description         String
+  requirements        String?
+  benefits            String?
+  
+  type                OpportunityType
+  status              OpportunityStatus @default(DRAFT)
+  
+  isRemote            Boolean           @default(false)
+  governorateId       String?
+  cityId              String?
+  courtsIds           String?
+  
+  practiceAreaIds     String?
+  skillIds            String?
+  experienceRequired  Int?
+  barDegreeRequired   String?
+  
+  salaryMin           Int?
+  salaryMax          Int?
+  salaryType          String?
+  isSalaryNegotiable  Boolean           @default(false)
+  
+  applicationDeadline DateTime?
+  startDate           DateTime?
+  endDate             DateTime?
+  workingHours        String?
+  
+  applicationCount    Int               @default(0)
+  viewsCount          Int               @default(0)
+  savesCount          Int               @default(0)
+  featuredUntil       DateTime?
+  promoted            Boolean           @default(false)
+  
+  reviewedBy          String?
+  reviewedAt          DateTime?
+  rejectionReason     String?
+
+  applications        Application[]
+  savedBy             SavedOpportunity[]
+
+  governorate         Governorate?       @relation(fields: [governorateId], references: [id])
+
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  @@index([officeProfileId])
+  @@index([status])
+  @@index([type])
+  @@index([governorateId])
+  @@index([applicationDeadline])
+}
+
+model Application {
+  id                  String            @id @default(cuid())
+  opportunityId       String
+  opportunity         Opportunity        @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  lawyerProfileId     String
+  lawyerProfile       LawyerProfile      @relation(fields: [lawyerProfileId], references: [id], onDelete: Cascade)
+  userId              String
+  user                User              @relation(fields: [userId], references: [id])
+
+  status              ApplicationStatus @default(SUBMITTED)
+  
+  coverLetter         String?
+  expectedSalary      Int?
+  availabilityNote    String?
+  canStartImmediately Boolean           @default(false)
+  preferredStartDate  DateTime?
+  
+  attachments         String?
+  
+  reviewedBy          String?
+  reviewedAt          DateTime?
+  reviewNotes         String?
+  
+  contactRequest      ContactRequest?
+  
+  hiredAt             DateTime?
+  withdrawnAt         DateTime?
+  rejectedAt          DateTime?
+  withdrawnReason     String?
+
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  @@index([opportunityId])
+  @@index([lawyerProfileId])
+  @@index([userId])
+  @@index([status])
+
+  @@unique([opportunityId, lawyerProfileId])
+}
+
+model SavedOpportunity {
+  id                  String            @id @default(cuid())
+  opportunityId       String
+  opportunity         Opportunity        @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  lawyerProfileId     String
+  lawyerProfile       LawyerProfile      @relation(fields: [lawyerProfileId], references: [id], onDelete: Cascade)
+
+  createdAt           DateTime           @default(now())
+
+  @@unique([opportunityId, lawyerProfileId])
+  @@index([lawyerProfileId])
+}
+
+// ==================== CONTACT REQUEST SYSTEM ====================
+
+model ContactRequest {
+  id                  String            @id @default(cuid())
+  requesterUserId     String
+  requesterUser       User              @relation("ContactRequester", fields: [requesterUserId], references: [id])
+  targetUserId        String
+  targetUser          User              @relation("ContactTarget", fields: [targetUserId], references: [id])
+  targetLawyerProfileId String?
+  targetLawyerProfile LawyerProfile?    @relation("LawyerContact", fields: [targetLawyerProfileId], references: [id])
+  requesterOfficeProfileId String?
+  requesterOfficeProfile OfficeProfile?  @relation("OfficeContact", fields: [requesterOfficeProfileId], references: [id])
+  
+  applicationId       String?            @unique
+  application         Application?       @relation(fields: [applicationId], references: [id])
+  
+  message             String?
+  status              ContactRequestStatus @default(PENDING)
+  
+  respondedAt         DateTime?
+  respondedBy         String?
+  responseMessage     String?
+  
+  expiresAt           DateTime?
+  
+  contactReveal       ContactReveal?
+
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  @@index([requesterUserId])
+  @@index([targetUserId])
+  @@index([status])
+}
+
+model ContactReveal {
+  id                  String            @id @default(cuid())
+  contactRequestId    String            @unique
+  contactRequest      ContactRequest    @relation(fields: [contactRequestId], references: [id], onDelete: Cascade)
+  
+  revealedPhone       Boolean           @default(false)
+  revealedEmail       Boolean           @default(false)
+  revealedCv          Boolean           @default(false)
+  revealedLinkedin    Boolean           @default(false)
+  
+  revealedAt          DateTime           @default(now())
+  revealedBy          String?
+
+  createdAt           DateTime           @default(now())
+
+  @@index([contactRequestId])
+}
+
+// ==================== NOTIFICATIONS ====================
+
+model Notification {
+  id                  String            @id @default(cuid())
+  userId              String
+  user                User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  type                NotificationType
+  title               String
+  body                 String?
+  data                String?
+  imageUrl            String?
+  link                String?
+  
+  isRead              Boolean           @default(false)
+  readAt              DateTime?
+
+  createdAt           DateTime           @default(now())
+
+  @@index([userId])
+  @@index([isRead])
+  @@index([createdAt])
+}
+
+// ==================== SUBSCRIPTIONS & PLANS ====================
+
+model Plan {
+  id                  String            @id @default(cuid())
+  name                String
+  nameEn              String
+  description         String?
+  priceMonthly        Float             @default(0)
+  priceYearly         Float             @default(0)
+  currency            String            @default("EGP")
+  
+  maxActiveOpportunities Int            @default(1)
+  maxTeamMembers        Int             @default(1)
+  canAccessCandidateDb   Boolean         @default(false)
+  featuredListings       Int             @default(0)
+  prioritySupport        Boolean         @default(false)
+  customBranding         Boolean         @default(false)
+  apiAccess              Boolean         @default(false)
+  
+  features              String?
+  isActive              Boolean           @default(true)
+  order                 Int               @default(0)
+
+  subscriptions         Subscription[]
+
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+}
+
+model Subscription {
+  id                  String            @id @default(cuid())
+  userId              String            @unique
+  user                User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planId              String
+  plan                Plan              @relation(fields: [planId], references: [id])
+
+  status              SubscriptionStatus @default(TRIAL)
+  
+  startDate           DateTime           @default(now())
+  endDate             DateTime?
+  trialEndsAt         DateTime?
+  cancelAtPeriodEnd   Boolean           @default(false)
+  
+  paymentMethod       String?
+  externalSubscriptionId String?
+  
+  autoRenew           Boolean           @default(false)
+
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  @@index([userId])
+  @@index([planId])
+  @@index([status])
+}
+
+// ==================== REPORTS & MODERATION ====================
+
+model Report {
+  id                  String            @id @default(cuid())
+  reporterUserId      String
+  reporterUser        User              @relation("Reporter", fields: [reporterUserId], references: [id])
+  reportedUserId      String?
+  reportedUser        User?             @relation("Reported", fields: [reportedUserId], references: [id])
+  
+  type                ReportType
+  status              ReportStatus      @default(PENDING)
+  
+  subject             String
+  subjectType         String?
+  subjectId           String?
+  
+  description         String?
+  evidenceUrls        String?
+  
+  reviewedBy          String?
+  reviewedAt          DateTime?
+  resolutionNotes     String?
+  actionTaken         String?
+
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  @@index([reporterUserId])
+  @@index([reportedUserId])
+  @@index([status])
+  @@index([subjectType, subjectId])
+}
+
+// ==================== AUDIT LOGS ====================
+
+model AuditLog {
+  id                  String            @id @default(cuid())
+  userId              String?
+  user                User?             @relation(fields: [userId], references: [id])
+  
+  action              String
+  entityType          String?
+  entityId            String?
+  
+  oldValue            String?
+  newValue            String?
+  
+  ipAddress           String?
+  userAgent           String?
+  
+  metadata            String?
+
+  createdAt           DateTime           @default(now())
+
+  @@index([userId])
+  @@index([action])
+  @@index([entityType])
+  @@index([createdAt])
+}
+
+// ==================== PLATFORM SETTINGS ====================
+
+model PlatformSetting {
+  id                  String            @id @default(cuid())
+  key                 String            @unique
+  value               String?
+  description         String?
+  category            String?
+  isSecret            Boolean           @default(false)
+  
+  updatedBy           String?
+  updatedAt           DateTime           @updatedAt
+  createdAt           DateTime           @default(now())
+}
+
+model WaitlistEntry {
+  id                  String            @id @default(cuid())
+  email               String            @unique
+  name                String?
+  userType            String?
+  organizationName    String?
+  referralSource      String?
+  message             String?
+  
+  invitedAt           DateTime?
+  inviteToken         String?           @unique
+  convertedAt         DateTime?
+  convertedUserId     String?
+
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  @@index([email])
+  @@index([inviteToken])
+}
