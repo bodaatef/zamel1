@@ -1,10 +1,38 @@
-import { createServer } from 'http'
+/**
+ * Zameel Platform - Production-Ready WebSocket Server
+ * خادم WebSocket جاهز للإنتاج مع دعم Redis للتوسع الأفقي
+ * 
+ * FEATURES:
+ * - JWT Authentication with proper secret management
+ * - Redis Adapter for horizontal scaling (multi-server)
+ * - Connection state recovery
+ * - Rate limiting per connection
+ * - Graceful error handling
+ */
+
+import { createServer as createHttpServer } from 'http'
 import { Server, Socket } from 'socket.io'
+import { createAdapter } from '@socket.io/redis-adapter'
 import jwt from 'jsonwebtoken'
 import { db } from '@/lib/db'
+import { getRedisClient, isRedisConnected } from '@/lib/redis'
 
-// JWT Secret (should match auth config)
-const JWT_SECRET = process.env.JWT_SECRET || 'zameel-super-secret-key-2024-change-in-production'
+// ==================== CONFIGURATION ====================
+
+/**
+ * CRITICAL: JWT Secret must be set in environment variables
+ */
+const getJwtSecret = (): string => {
+  const secret = process.env.JWT_SECRET
+  if (!secret) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('FATAL: JWT_SECRET must be set in production')
+    }
+    console.warn('[WebSocket] WARNING: Using development-only JWT secret')
+    return 'dev-secret-key-must-be-replaced-in-production-2024'
+  }
+  return secret
+}
 
 // Socket.IO Server Configuration
 interface AuthenticatedSocket extends Socket {
@@ -41,17 +69,50 @@ interface OnlineUser {
   conversations: Set<string>
 }
 
-// Store online users
+// ==================== STATE MANAGEMENT ====================
+
+// In-memory stores (for single-server or when Redis is unavailable)
 const onlineUsers = new Map<string, OnlineUser>()
 const userSockets = new Map<string, string>() // userId -> socketId
 const typingUsers = new Map<string, TypingIndicator>()
 
-// Generate unique message ID
-const generateId = () => Math.random().toString(36).substr(2, 9) + Date.now().toString(36)
+// Rate limiting per connection
+const connectionMessageCounts = new Map<string, { count: number; resetTime: number }>()
+const MAX_MESSAGES_PER_MINUTE = 60
 
-// Create HTTP server for Socket.IO
-export const createWebSocketServer = (httpServer: any) => {
-  const io = new Server(httpServer, {
+// Generate unique message ID using crypto (secure)
+const generateId = (): string => crypto.randomUUID()
+
+// ==================== RATE LIMITING HELPERS ====================
+
+function checkConnectionRateLimit(socketId: string): boolean {
+  const now = Date.now()
+  const entry = connectionMessageCounts.get(socketId)
+  
+  if (!entry || now > entry.resetTime) {
+    connectionMessageCounts.set(socketId, { count: 1, resetTime: now + 60000 })
+    return true
+  }
+  
+  if (entry.count >= MAX_MESSAGES_PER_MINUTE) {
+    return false
+  }
+  
+  entry.count++
+  return true
+}
+
+function clearConnectionRateLimit(socketId: string): void {
+  connectionMessageCounts.delete(socketId)
+}
+
+// ==================== MAIN SERVER CREATION ====================
+
+export const createWebSocketServer = async (httpServer: any) => {
+  const jwtSecret = getJwtSecret()
+  
+  // Socket.IO configuration
+  const ioConfig: any = {
     path: '/socket.io',
     cors: {
       origin: process.env.NEXT_PUBLIC_APP_URL || '*',
@@ -66,9 +127,39 @@ export const createWebSocketServer = (httpServer: any) => {
       maxDisconnections: 10,
       timeout: 30000
     }
-  })
+  }
 
-  // Authentication middleware
+  // Try to use Redis adapter for horizontal scaling
+  let redisAdapterUsed = false
+  
+  try {
+    const redisConnected = await isRedisConnected()
+    
+    if (redisConnected) {
+      console.log('[WebSocket] Initializing with Redis adapter for horizontal scaling...')
+      
+      const redisClient = getRedisClient()
+      const pubClient = redisClient.duplicate()
+      const subClient = redisClient.duplicate()
+      
+      await Promise.all([pubClient.connect(), subClient.connect()])
+      
+      ioConfig.adapter = createAdapter(pubClient, subClient) as any
+      redisAdapterUsed = true
+      
+      console.log('[WebSocket] ✅ Redis adapter enabled - ready for multi-server deployment')
+    } else {
+      console.warn('[WebSocket] ⚠️ Redis not available, using in-memory adapter (single server mode)')
+    }
+  } catch (error) {
+    console.error('[WebSocket] Failed to initialize Redis adapter:', error)
+    console.warn('[WebSocket] Falling back to in-memory adapter')
+  }
+
+  const io = new Server(httpServer, ioConfig)
+
+  // ==================== AUTHENTICATION MIDDLEWARE ====================
+  
   io.use(async (socket: any, next) => {
     try {
       const token = socket.handshake.auth.token || socket.handshake.query.token
@@ -77,27 +168,54 @@ export const createWebSocketServer = (httpServer: any) => {
         return next(new Error('Authentication required'))
       }
 
-      // Verify JWT token
-      const decoded = jwt.verify(token, JWT_SECRET) as any
+      // Verify JWT token with proper error handling
+      let decoded: any
+      try {
+        decoded = jwt.verify(token, jwtSecret)
+      } catch (jwtError) {
+        if (jwtError instanceof jwt.TokenExpiredError) {
+          return next(new Error('Token expired'))
+        }
+        if (jwtError instanceof jwt.JsonWebTokenError) {
+          return next(new Error('Invalid token'))
+        }
+        return next(new Error('Authentication failed'))
+      }
       
       if (!decoded || !decoded.userId) {
-        return next(new Error('Invalid token'))
+        return next(new Error('Invalid token payload'))
       }
 
-      // Get user from database
-      const user = await db.user.findUnique({
+      // Get user from database with timeout
+      const userPromise = db.user.findUnique({
         where: { id: decoded.userId },
         select: {
           id: true,
           name: true,
           email: true,
           role: true,
-          isActive: true
+          isActive: true,
+          status: true
         }
       })
 
-      if (!user || !user.isActive) {
-        return next(new Error('User not found or inactive'))
+      // Add timeout to prevent hanging
+      const timeoutPromise = new Promise((_, reject) => 
+        setTimeout(() => reject(new Error('Database query timeout')), 5000)
+      )
+
+      const user = await Promise.race([userPromise, timeoutPromise]) as any
+
+      if (!user) {
+        return next(new Error('User not found'))
+      }
+
+      if (!user.isActive) {
+        return next(new Error('User account is inactive'))
+      }
+
+      if (user.status === 'BANNED' || user.status === 'SUSPENDED') {
+        return next(new Error(`User account is ${user.status.toLowerCase()}`))
       }
 
       // Attach user data to socket
@@ -105,7 +223,7 @@ export const createWebSocketServer = (httpServer: any) => {
       socket.userRole = user.role
       socket.userName = user.name
 
-      console.log(`[WebSocket] User authenticated: ${user.name} (${user.role})`)
+      console.log(`[WebSocket] ✅ User authenticated: ${user.name} (${user.role})`)
       next()
     } catch (error) {
       console.error('[WebSocket] Authentication error:', error)
@@ -113,9 +231,10 @@ export const createWebSocketServer = (httpServer: any) => {
     }
   })
 
-  // Connection handler
+  // ==================== CONNECTION HANDLER ====================
+  
   io.on('connection', async (socket: AuthenticatedSocket) => {
-    console.log(`[WebSocket] User connected: ${socket.userName} (${socket.id})`)
+    console.log(`[WebSocket] 🔌 User connected: ${socket.userName} (${socket.id}) [Redis: ${redisAdapterUsed ? 'ON' : 'OFF'}]`)
     
     // Register online user
     const onlineUser: OnlineUser = {
@@ -134,7 +253,8 @@ export const createWebSocketServer = (httpServer: any) => {
     socket.broadcast.emit('user-online', {
       userId: socket.userId,
       userName: socket.userName,
-      userRole: socket.userRole
+      userRole: socket.userRole,
+      timestamp: new Date()
     })
 
     // Send online users list to connected user
@@ -153,6 +273,12 @@ export const createWebSocketServer = (httpServer: any) => {
       try {
         const { conversationId } = data
         
+        // Validate input
+        if (!conversationId || conversationId.length > 100) {
+          socket.emit('error', { message: 'Invalid conversation ID' })
+          return
+        }
+        
         // Verify user is part of this conversation
         const participant = await db.conversationParticipant.findFirst({
           where: {
@@ -170,22 +296,24 @@ export const createWebSocketServer = (httpServer: any) => {
         socket.join(`conversation:${conversationId}`)
         onlineUser.conversations.add(conversationId)
         
-        console.log(`[WebSocket] ${socket.userName} joined conversation: ${conversationId}`)
+        console.log(`[WebSocket] 📂 ${socket.userName} joined conversation: ${conversationId}`)
         
         // Send success response
         socket.emit('conversation-joined', { 
           conversationId,
-          message: 'Joined conversation successfully' 
+          message: 'Joined conversation successfully',
+          timestamp: new Date()
         })
 
         // Notify others in conversation
         socket.to(`conversation:${conversationId}`).emit('user-joined-conversation', {
           conversationId,
           userId: socket.userId,
-          userName: socket.userName
+          userName: socket.userName,
+          timestamp: new Date()
         })
 
-        // Mark unread messages as read
+        // Mark unread messages as read (with batch processing for performance)
         await db.message.updateMany({
           where: {
             conversationId,
@@ -204,21 +332,25 @@ export const createWebSocketServer = (httpServer: any) => {
     // Leave conversation room
     socket.on('leave-conversation', (data: { conversationId: string }) => {
       const { conversationId } = data
+      
+      if (!conversationId) return
+      
       socket.leave(`conversation:${conversationId}`)
       onlineUser.conversations.delete(conversationId)
       
       socket.to(`conversation:${conversationId}`).emit('user-left-conversation', {
         conversationId,
         userId: socket.userId,
-        userName: socket.userName
+        userName: socket.userName,
+        timestamp: new Date()
       })
       
-      console.log(`[WebSocket] ${socket.userName} left conversation: ${conversationId}`)
+      console.log(`[WebSocket] 📤 ${socket.userName} left conversation: ${conversationId}`)
     })
 
     // ==================== MESSAGING EVENTS ====================
     
-    // Send message to conversation
+    // Send message to conversation (with rate limiting)
     socket.on('send-message', async (data: { 
       conversationId: string
       content: string
@@ -229,6 +361,15 @@ export const createWebSocketServer = (httpServer: any) => {
       tempId?: string
     }) => {
       try {
+        // Check rate limit
+        if (!checkConnectionRateLimit(socket.id)) {
+          socket.emit('rate-limited', { 
+            message: 'Message rate limit exceeded. Please slow down.',
+            retryAfter: 60
+          })
+          return
+        }
+        
         const { conversationId, content, type = 'text', fileUrl, fileName, replyToId, tempId } = data
         
         // Validate input
@@ -237,6 +378,12 @@ export const createWebSocketServer = (httpServer: any) => {
           return
         }
 
+        // Limit message length
+        if (content && content.length > 10000) {
+          socket.emit('error', { message: 'Message too long (max 10000 characters)' })
+          return
+        }
+        
         // Verify user is part of conversation
         const participant = await db.conversationParticipant.findFirst({
           where: {
@@ -250,7 +397,7 @@ export const createWebSocketServer = (httpServer: any) => {
           return
         }
 
-        // Create message in database
+        // Create message in database using secure UUID
         const message = await db.message.create({
           data: {
             id: generateId(),
@@ -277,7 +424,7 @@ export const createWebSocketServer = (httpServer: any) => {
         await db.conversation.update({
           where: { id: conversationId },
           data: {
-            lastMessage: content.trim(),
+            lastMessage: content.trim().substring(0, 200),
             lastMessageAt: new Date()
           }
         })
@@ -330,12 +477,12 @@ export const createWebSocketServer = (httpServer: any) => {
               timestamp: new Date()
             })
           } else {
-            // User is offline - could trigger push notification/email here
-            console.log(`[WebSocket] User ${p.user.name} offline, would send push notification`)
+            // User is offline - log for potential push notification
+            console.log(`[WebSocket] 👤 User ${p.user.name} offline, would send push notification`)
           }
         }
 
-        console.log(`[WebSocket] Message sent by ${socket.userName} in conversation ${conversationId}`)
+        console.log(`[WebSocket] 💬 Message sent by ${socket.userName} in conversation ${conversationId}`)
 
       } catch (error) {
         console.error('[WebSocket] Error sending message:', error)
@@ -411,7 +558,8 @@ export const createWebSocketServer = (httpServer: any) => {
         
         socket.broadcast.emit('user-status-changed', {
           userId: socket.userId,
-          status: data.status
+          status: data.status,
+          timestamp: new Date()
         })
         
         socket.emit('status-updated', { status: data.status })
@@ -420,7 +568,7 @@ export const createWebSocketServer = (httpServer: any) => {
       }
     })
 
-    // Get conversation history
+    // Get conversation history (with pagination)
     socket.on('get-messages', async (data: { 
       conversationId: string
       page?: number
@@ -428,6 +576,10 @@ export const createWebSocketServer = (httpServer: any) => {
     }) => {
       try {
         const { conversationId, page = 1, limit = 50 } = data
+        
+        // Validate pagination params
+        const safePage = Math.max(1, Math.min(page, 100))
+        const safeLimit = Math.max(1, Math.min(limit, 100))
         
         const messages = await db.message.findMany({
           where: { conversationId },
@@ -448,8 +600,8 @@ export const createWebSocketServer = (httpServer: any) => {
             }
           },
           orderBy: { createdAt: 'desc' },
-          skip: (page - 1) * limit,
-          take: limit
+          skip: (safePage - 1) * safeLimit,
+          take: safeLimit
         })
 
         // Reverse to get chronological order
@@ -458,8 +610,8 @@ export const createWebSocketServer = (httpServer: any) => {
         socket.emit('messages-history', {
           conversationId,
           messages: reversedMessages,
-          page,
-          hasMore: messages.length === limit
+          page: safePage,
+          hasMore: messages.length === safeLimit
         })
 
       } catch (error) {
@@ -547,7 +699,8 @@ export const createWebSocketServer = (httpServer: any) => {
           },
           callType: data.callType,
           conversationId: data.conversationId,
-          offer: data.offer
+          offer: data.offer,
+          timestamp: new Date()
         })
         
         socket.emit('call-initiated', { 
@@ -614,6 +767,12 @@ export const createWebSocketServer = (httpServer: any) => {
       fileUrl: string
     }) => {
       try {
+        // Validate file size (max 25MB)
+        if (data.fileSize > 25 * 1024 * 1024) {
+          socket.emit('error', { message: 'File too large (max 25MB)' })
+          return
+        }
+
         const message = await db.message.create({
           data: {
             id: generateId(),
@@ -651,7 +810,10 @@ export const createWebSocketServer = (httpServer: any) => {
     // ==================== DISCONNECT HANDLER ====================
     
     socket.on('disconnect', (reason) => {
-      console.log(`[WebSocket] User disconnected: ${socket.userName} (${reason})`)
+      console.log(`[WebSocket] 🔌 User disconnected: ${socket.userName} (${reason})`)
+      
+      // Clean up rate limit entry
+      clearConnectionRateLimit(socket.id)
       
       // Remove from online users
       if (socket.userId) {
@@ -668,10 +830,11 @@ export const createWebSocketServer = (httpServer: any) => {
         // Notify others that user went offline
         socket.broadcast.emit('user-offline', {
           userId: socket.userId,
-          userName: socket.userName
+          userName: socket.userName,
+          timestamp: new Date()
         })
 
-        // Update user's last seen in database
+        // Update user's last seen in database (fire and forget)
         db.user.update({
           where: { id: socket.userId },
           data: { lastSeenAt: new Date() }
@@ -681,7 +844,7 @@ export const createWebSocketServer = (httpServer: any) => {
 
     // Error handler
     socket.on('error', (error) => {
-      console.error(`[WebSocket] Socket error (${socket.userName}):`, error)
+      console.error(`[WebSocket] ❌ Socket error (${socket.userName}):`, error)
     })
 
     // Ping/Pong for connection health
@@ -690,12 +853,12 @@ export const createWebSocketServer = (httpServer: any) => {
     })
   })
 
-  // ==================== SERVER UTILITIES ====================
+  // ==================== SERVER UTILITIES & METRICS ====================
   
   // Extend IO with utility functions
   ;(io as any).getOnlineUsersCount = () => onlineUsers.size
-  
   ;(io as any).isUserOnline = (userId: string) => onlineUsers.has(userId)
+  ;(io as any).isRedisEnabled = () => redisAdapterUsed
   
   ;(io as any).sendNotificationToUser = (userId: string, notification: any) => {
     const socketId = userSockets.get(userId)
@@ -707,14 +870,28 @@ export const createWebSocketServer = (httpServer: any) => {
   }
   
   ;(io as any).broadcastToRole = (role: string, event: string, data: any) => {
+    let count = 0
     for (const [userId, user] of onlineUsers.entries()) {
       if (user.userRole === role) {
         io.to(user.socketId).emit(event, data)
+        count++
       }
     }
+    return count
   }
 
-  console.log('[WebSocket] Server initialized and ready')
+  ;(io as any).getMetrics = () => ({
+    onlineUsers: onlineUsers.size,
+    activeConversations: Array.from(onlineUsers.values()).reduce(
+      (total, user) => total + user.conversations.size, 
+      0
+    ),
+    typingUsers: typingUsers.size,
+    redisEnabled: redisAdapterUsed,
+    uptime: process.uptime()
+  })
+
+  console.log(`[WebSocket] ✅ Server initialized [Redis: ${redisAdapterUsed ? 'ON' : 'OFF'}]`)
   return io
 }
 

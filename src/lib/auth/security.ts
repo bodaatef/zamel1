@@ -4,10 +4,28 @@
  */
 
 // ==================== CONFIGURATION ====================
+
+/**
+ * CRITICAL: JWT Secret must be set in environment variables
+ * In production, NEVER use fallback secrets
+ * Generate with: openssl rand -base64 64
+ */
+const getJwtSecret = (): string => {
+  const secret = process.env.JWT_SECRET
+  if (!secret || secret.length < 32) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('FATAL: JWT_SECRET must be set in production (min 32 characters)')
+    }
+    console.warn('[SECURITY] WARNING: Using development-only JWT secret. Set JWT_SECRET in production!')
+    return 'dev-secret-key-must-be-replaced-in-production-2024'
+  }
+  return secret
+}
+
 export const SECURITY_CONFIG = {
   // JWT Configuration
   jwt: {
-    secret: process.env.JWT_SECRET || 'zameel-super-secret-key-change-in-production-2024',
+    get secret() { return getJwtSecret() },
     expiresIn: '7d', // 7 days for remember me
     sessionExpiry: '24h', // 24 hours for normal session
     refreshExpiry: '30d', // 30 days for refresh token

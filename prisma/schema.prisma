@@ -6,7 +6,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
@@ -220,16 +220,22 @@ enum VerificationStatus {
 model User {
   id                String             @id @default(cuid())
   email             String             @unique
-  passwordHash      String?
+  passwordHash      String             @db.Text
   phone             String?            @unique
   name              String
   nameEn            String?
   avatarUrl         String?
   role              UserRole           @default(LAW_STUDENT)
   status            UserStatus         @default(ACTIVE)
+  isActive          Boolean            @default(true)
   emailVerified     Boolean            @default(false)
   emailVerifiedAt   DateTime?
-  lastLoginAt       DateTime?
+  
+  // Security & Login Tracking
+  failedLoginAttempts Int              @default(0)
+  lockedUntil         DateTime?
+  lastLoginAt         DateTime?
+  lastLoginIp         String?
   
   lawyerProfile     LawyerProfile?
   officeProfile     OfficeProfile?
@@ -262,6 +268,8 @@ model User {
   @@index([email])
   @@index([role])
   @@index([status])
+  @@index([isActive, status]) // Composite for auth queries
+  @@index([emailVerified, status]) // For verification queries
   
   // Additional fields for real-time features
   lastSeenAt         DateTime?
@@ -615,6 +623,9 @@ model Opportunity {
   @@index([type])
   @@index([governorateId])
   @@index([applicationDeadline])
+  @@index([status, type]) // Composite for filtering
+  @@index([status, createdAt]) // For listing active opportunities
+  @@index([governorateId, type]) // For location+type searches
 }
 
 model Application {
@@ -1164,6 +1175,8 @@ model Message {
   @@index([senderId])
   @@index([createdAt])
   @@index([replyToId])
+  @@index([conversationId, createdAt]) // Composite for message history queries
+  @@index([conversationId, senderId]) // For unread count queries
 }
 
 // ==================== NOTIFICATION LOGS ====================
