@@ -29,9 +29,14 @@ import {
   Zap,
   ChevronLeft,
   Video,
+  Calendar as CalendarIcon,
+  FileText,
 } from "lucide-react";
 import { ConsultationSection } from "@/components/consultations/ConsultationSection";
 import { LinkedInSearch } from "@/components/linkedin-search/LinkedInSearch";
+import { RatingSystem } from "@/components/ratings/RatingSystem";
+import { BookingCalendar } from "@/components/calendar/BookingCalendar";
+import { FileUpload } from "@/components/upload/FileUpload";
 
 // Mock data for opportunities
 const featuredOpportunities = [
@@ -391,6 +396,75 @@ export default function HomePage() {
 
       {/* LinkedIn Lawyer Search */}
       <LinkedInSearch />
+
+      {/* Rating & Reviews Section */}
+      <section className="py-16 bg-background" id="reviews">
+        <div className="container mx-auto px-4">
+          <div className="text-center max-w-3xl mx-auto mb-12">
+            <Badge variant="secondary" className="mb-4 bg-amber-50 text-amber-700 border-amber-200">
+              <Star className="w-4 h-4 ml-1" />
+              تقييمات حقيقية من مستخدمين حقيقيين
+            </Badge>
+            <h2 className="text-3xl md:text-4xl font-bold text-zameel-navy mb-4">
+              ماذا يقول عملاؤنا عن زميل؟
+            </h2>
+            <p className="text-muted-foreground text-lg">
+              اقرأ تجارب المستخدمين الحقيقية مع محامينا المتخصصين
+            </p>
+          </div>
+          
+          <RatingSystem 
+            lawyerId="lawyer-1"
+            lawyerName="أحمد محمود عبد العليم"
+            averageRating={4.9}
+            totalReviews={127}
+          />
+        </div>
+      </section>
+
+      {/* Booking Calendar Section */}
+      <section className="py-16 bg-zameel-sand/30" id="calendar">
+        <div className="container mx-auto px-4">
+          <div className="text-center max-w-3xl mx-auto mb-12">
+            <Badge variant="secondary" className="mb-4 bg-blue-50 text-blue-700 border-blue-200">
+              <CalendarIcon className="w-4 h-4 ml-1" />
+              احجز موعدك بسهولة
+            </Badge>
+            <h2 className="text-3xl md:text-4xl font-bold text-zameel-navy mb-4">
+              التقويم والحجز
+            </h2>
+            <p className="text-muted-foreground text-lg">
+              اختر الوقت المناسب لك واحجز استشارتك مباشرة مع المحامي المختار
+            </p>
+          </div>
+          
+          <BookingCalendar lawyerId="lawyer-1" lawyerName="أحمد محمود عبد العليم" />
+        </div>
+      </section>
+
+      {/* Document Upload Demo Section */}
+      <section className="py-16 bg-background" id="upload">
+        <div className="container mx-auto px-4">
+          <div className="max-w-3xl mx-auto">
+            <div className="text-center mb-8">
+              <Badge variant="secondary" className="mb-4 bg-purple-50 text-purple-700 border-purple-200">
+                <FileText className="w-4 h-4 ml-1" />
+                رفع المستندات بأمان
+              </Badge>
+              <h2 className="text-3xl font-bold text-zameel-navy mb-4">
+                شارك مستنداتك بسهولة
+              </h2>
+              <p className="text-muted-foreground">
+                رفع العقود والمستندات المتعلقة بقضيتك لمساعدة المحامي على فهمها
+              </p>
+            </div>
+            
+            <Card className="p-6">
+              <FileUpload context="consultation" showPreview={true} />
+            </Card>
+          </div>
+        </div>
+      </section>
 
       {/* For Lawyers & Offices CTA */}
       <section className="py-16 bg-background">
