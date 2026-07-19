@@ -247,6 +247,14 @@ model User {
   consultationMessages ConsultationMessage[]
   transactions        Transaction[]
   lawyerPayouts      LawyerPayout[]    @relation("LawyerPayout")
+  
+  // Messaging & Chat
+  conversationParticipants ConversationParticipant[]
+  sentMessages          Message[]       @relation("MessageSender")
+  
+  // Verification & LinkedIn
+  verificationCodes     VerificationCode[]
+  linkedInProfiles      LinkedInProfile[]
 
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
@@ -254,6 +262,9 @@ model User {
   @@index([email])
   @@index([role])
   @@index([status])
+  
+  // Additional fields for real-time features
+  lastSeenAt         DateTime?
 }
 
 model LawyerProfile {
@@ -1076,4 +1087,194 @@ model WaitlistEntry {
 
   @@index([email])
   @@index([inviteToken])
+}
+
+// ==================== MESSAGING & CHAT SYSTEM ====================
+
+model Conversation {
+  id                  String                    @id @default(cuid())
+  type                String                    @default("direct") // direct, group, consultation
+  
+  lastMessage         String?
+  lastMessageAt       DateTime?
+  
+  metadata            String?                   // JSON for additional data
+  
+  participants        ConversationParticipant[]
+  messages            Message[]
+  
+  createdAt           DateTime                  @default(now())
+  updatedAt           DateTime                  @updatedAt
+
+  @@index([lastMessageAt])
+}
+
+model ConversationParticipant {
+  id                  String                    @id @default(cuid())
+  conversationId      String
+  conversation        Conversation              @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  
+  userId              String
+  user                User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  role                String                    @default("member") // member, admin, owner
+  lastReadAt          DateTime?
+  joinedAt            DateTime                  @default(now())
+  
+  notificationsEnabled Boolean                 @default(true)
+  mutedUntil          DateTime?
+
+  @@unique([conversationId, userId])
+  @@index([userId])
+}
+
+model Message {
+  id                  String                    @id @default(cuid())
+  conversationId      String
+  conversation        Conversation              @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  
+  senderId            String
+  sender              User                      @relation("MessageSender", fields: [senderId], references: [id])
+  
+  content             String
+  type                String                    @default("text") // text, file, image, system, audio, video
+  
+  replyToId           String?
+  replyTo             Message?                  @relation("MessageReply", fields: [replyToId], references: [id])
+  replies             Message[]                 @relation("MessageReply")
+  
+  fileUrl             String?
+  fileName            String?
+  fileSize            Int?
+  fileType            String?
+  
+  isEdited            Boolean                   @default(false)
+  editedAt            DateTime?
+  
+  isDeleted           Boolean                   @default(false) // Soft delete
+  deletedFor          String?                   // JSON array of user IDs who deleted this message
+  
+  readBy              String?                   // JSON array of user IDs who read this message
+  
+  reactions           String?                   // JSON object { userId: emoji }
+  
+  createdAt           DateTime                  @default(now())
+
+  @@index([conversationId])
+  @@index([senderId])
+  @@index([createdAt])
+  @@index([replyToId])
+}
+
+// ==================== NOTIFICATION LOGS ====================
+
+model EmailLog {
+  id                  String                    @id @default(cuid())
+  
+  to                  String
+  subject             String
+  status              String                    @default("pending") // pending, sent, failed, bounced
+  messageId           String?                   // From email provider
+  error               String?
+  
+  templateType        String?                   // welcome, consultation_booked, etc.
+  templateData        String?                   // JSON of template variables
+  
+  sentAt              DateTime?
+  
+  createdAt           DateTime                  @default(now())
+
+  @@index([to])
+  @@index([status])
+  @@index([sentAt])
+  @@index([createdAt])
+}
+
+model SmsLog {
+  id                  String                    @id @default(cuid())
+  
+  to                  String
+  message             String
+  status              String                    @default("pending") // pending, sent, failed, delivered
+  provider            String?                   // smsmisr, twilio, vodafone, taqnyat
+  messageId           String?                   // From SMS provider
+  error               String?
+  
+  type                String?                   // otp, transactional, promotional
+  templateType        String?
+  
+  cost                Float?
+  currency            String                    @default("EGP")
+  
+  sentAt              DateTime?
+  deliveredAt         DateTime?
+  
+  createdAt           DateTime                  @default(now())
+
+  @@index([to])
+  @@index([status])
+  @@index([provider])
+  @@index([sentAt])
+  @@index([createdAt])
+}
+
+// ==================== VERIFICATION CODES ====================
+
+model VerificationCode {
+  id                  String                    @id @default(cuid())
+  
+  userId              String
+  user                User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  type                String                    // sms_otp, email_otp, email_verify, phone_verify
+  code                String
+  
+  expiresAt           DateTime
+  attempts            Int                       @default(0)
+  maxAttempts         Int                       @default(5)
+  
+  verifiedAt          DateTime?
+  ipAddress           String?
+  userAgent           String?
+  
+  usedAt              DateTime?
+  
+  createdAt           DateTime                  @default(now())
+
+  @@unique([userId, type])
+  @@index([code])
+  @@index([expiresAt])
+  @@index([createdAt])
+}
+
+// ==================== LINKEDIN PROFILES (Extended) ====================
+
+model LinkedInProfile {
+  id                  String                    @id @default(cuid())
+  
+  userId              String?
+  user                User?                     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  
+  linkedinId          String                    @unique
+  linkedinUrl         String?
+  
+  linkedinVerified    Boolean                   @default(false)
+  linkedinData        String?                   // JSON of profile data
+  
+  accessToken         String?
+  refreshToken        String?
+  tokenExpiresAt      DateTime?
+  
+  verifiedAt          DateTime?
+  lastSyncedAt        DateTime?
+  
+  syncStatus          String                    @default("never") // never, syncing, synced, error
+  syncError           String?
+  
+  createdAt           DateTime                  @default(now())
+  updatedAt           DateTime                  @updatedAt
+
+  @@index([userId])
+  @@index([linkedinId])
+  @@index([linkedinVerified])
 }

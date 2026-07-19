@@ -1,13 +1,21 @@
 /**
  * LinkedIn Search API
- * واجهة البحث عن المحامين عبر LinkedIn
+ * واجهة البحث عن المحامين عبر LinkedIn (API حقيقي)
  */
 
 import { NextRequest, NextResponse } from 'next/server';
 import { sanitizeInput, detectSuspiciousActivity, anonymizeIP } from '@/lib/auth/security';
 import { checkAPIRateLimit, getRateLimitHeaders } from '@/lib/auth/rate-limit';
+import { 
+  searchLawyersOnLinkedIn,
+  verifyLinkedInProfile,
+  getEgyptianGovernorates,
+  getLegalSpecialties,
+  getLinkedInAuthUrl
+} from '@/lib/linkedin/api';
+import { db } from '@/lib/db';
 
-// Mock LinkedIn data (in production, this would integrate with LinkedIn API or web scraping)
+// Mock data for fallback when API is not available
 const linkedinLawyersDB = [
   {
     id: 'li-1',
@@ -84,56 +92,6 @@ const linkedinLawyersDB = [
     followerCount: 3200,
     isActive: true,
   },
-  {
-    id: 'li-4',
-    name: 'نورا أحمد علي',
-    nameEn: 'Noura Ahmed Ali',
-    title: 'Intellectual Property & Technology Lawyer',
-    company: 'TechLegal Egypt',
-    location: 'الإسكندرية، مصر',
-    governorate: 'alexandria',
-    profileUrl: 'https://linkedin.com/in/noura-ali-ip-tech',
-    about: 'محامية متخصصة في الملكية الفكرية وقانون التكنولوجيا.',
-    experience: [
-      { title: 'IP Practice Head', company: 'TechLegal Egypt', duration: '2020 - الآن' },
-      { title: 'IP Associate', company: 'Rouse Legal', duration: '2017 - 2020' },
-    ],
-    education: [
-      { school: 'Alexandria University', degree: 'LLB', field: 'قانون' },
-      { school: 'WIPO Academy', degree: 'Diploma', field: 'IP Law' },
-    ],
-    skills: ['Trademark Registration', 'Patent Law', 'Copyright', 'Data Privacy'],
-    certifications: ['Trademark Agent', 'GDPR Compliance'],
-    languages: ['العربية', 'English', 'Deutsch'],
-    specialty: ['intellectual-property'],
-    followerCount: 950,
-    isActive: false,
-  },
-  {
-    id: 'li-5',
-    name: 'عمر حسام الدين',
-    nameEn: 'Omar Hossam El Din',
-    title: 'International Investment Lawyer | FIDIC Certified',
-    company: 'Hossam El Din International Legal',
-    location: 'القاهرة الجديدة، مصر',
-    governorate: 'cairo',
-    profileUrl: 'https://linkedin.com/in/omar-hossam-investment',
-    about: 'مستشار قانوني دولي متخصص في الاستثمار الأجنبي والمشاريع الكبرى.',
-    experience: [
-      { title: 'Founding Partner', company: 'Hossam El Din Legal', duration: '2016 - الآن' },
-      { title: 'Legal Director', company: 'Orascom Construction', duration: '2008 - 2016' },
-    ],
-    education: [
-      { school: 'American University in Cairo', degree: 'LLB', field: 'قانون' },
-      { school: 'University of London', degree: 'LLM', field: 'International Business Law' },
-    ],
-    skills: ['FIDIC Contracts', 'Investment Law', 'Project Finance', 'Arbitration'],
-    certifications: ['FIDIC Certified Adjudicator', 'CIArb Arbiter'],
-    languages: ['العربية', 'English', 'Français', 'Deutsch'],
-    specialty: ['commercial-lawyer', 'corporate-lawyer'],
-    followerCount: 4200,
-    isActive: true,
-  },
 ];
 
 interface SearchFilters {
@@ -145,7 +103,7 @@ interface SearchFilters {
 }
 
 /**
- * GET /api/linkedin/search - Search lawyers on LinkedIn
+ * GET /api/linkedin/search - Search lawyers on LinkedIn (Real API + Fallback)
  */
 export async function GET(request: NextRequest) {
   const startTime = Date.now();
@@ -203,50 +161,106 @@ export async function GET(request: NextRequest) {
     if (filters.page < 1) filters.page = 1;
     if (filters.limit < 1 || filters.limit > 50) filters.limit = 10;
 
-    // ==================== SEARCH LOGIC ====================
+    // Check if we should use real API or mock data
+    const useRealAPI = process.env.LINKEDIN_CLIENT_ID && process.env.LINKEDIN_CLIENT_SECRET;
     
-    let results = [...linkedinLawyersDB];
+    let results: any[] = [];
+    let source = 'Mock Data (Demo Mode)';
+    let totalResults = 0;
 
-    // Filter by query (name, title, company, skills)
-    if (filters.query && filters.query.trim()) {
-      const query = filters.query.toLowerCase().trim();
-      results = results.filter(lawyer => {
-        const searchableText = [
-          lawyer.name,
-          lawyer.nameEn,
-          lawyer.title,
-          lawyer.company,
-          ...(lawyer.skills || []),
-          lawyer.about || '',
-        ].join(' ').toLowerCase();
-        
-        return searchableText.includes(query);
+    if (useRealAPI) {
+      try {
+        // Try to use real LinkedIn API
+        const apiResults = await searchLawyersOnLinkedIn({
+          keywords: filters.query || undefined,
+          location: filters.governorate !== 'all' ? filters.governorate : undefined,
+          specialty: filters.specialty !== 'all' ? filters.specialty : undefined,
+          currentPage: filters.page,
+          pageSize: filters.limit
+        });
+
+        results = apiResults.profiles.map(profile => ({
+          id: profile.id,
+          name: `${profile.firstName?.localized?.ar_EG || ''} ${profile.lastName?.localized?.ar_EG || ''}`.trim() || profile.id,
+          nameEn: `${profile.firstName?.localized?.en_US || ''} ${profile.lastName?.localized?.en_US || ''}`.trim(),
+          title: profile.headline || '',
+          company: profile.experience?.[0]?.company?.name || '',
+          location: profile.location ? `${profile.location.countryCode}` : '',
+          governorate: mapLocationToGovernorate(profile.location?.countryCode),
+          profileUrl: `https://www.linkedin.com/in/${profile.id}`,
+          about: profile.summary || '',
+          experience: profile.experience?.map(exp => ({
+            title: exp.title?.text || '',
+            company: exp.company?.name || '',
+            duration: `${exp.timePeriod?.startDate?.year}${exp.timePeriod?.startDate?.month ? '/' + exp.timePeriod.startDate.month : ''} - ${exp.timePeriod.endDate ? exp.timePeriod.endDate.year : 'الآن'}`
+          })) || [],
+          education: profile.education?.map(edu => ({
+            school: edu.school?.name || '',
+            degree: edu.degree?.name || '',
+            field: edu.fieldOfStudy?.name || ''
+          })) || [],
+          skills: profile.skills || [],
+          certifications: profile.certifications?.map(cert => cert.name) || [],
+          languages: profile.languages?.map(lang => lang.name) || [],
+          followerCount: 0, // Not available from basic API
+          isActive: true,
+        }));
+
+        totalResults = apiResults.total;
+        source = 'LinkedIn Official API';
+
+      } catch (apiError) {
+        console.error('[LinkedIn] API error, falling back to mock:', apiError);
+        results = [];
+        source = 'LinkedIn API Error - Using Mock Data';
+      }
+    }
+
+    // Use mock data as fallback or if no real API configured
+    if (results.length === 0) {
+      results = [...linkedinLawyersDB];
+      
+      // Filter by query (name, title, company, skills)
+      if (filters.query && filters.query.trim()) {
+        const query = filters.query.toLowerCase().trim();
+        results = results.filter(lawyer => {
+          const searchableText = [
+            lawyer.name,
+            lawyer.nameEn,
+            lawyer.title,
+            lawyer.company,
+            ...(lawyer.skills || []),
+            lawyer.about || '',
+          ].join(' ').toLowerCase();
+          
+          return searchableText.includes(query);
+        });
+      }
+
+      // Filter by governorate
+      if (filters.governorate && filters.governorate !== 'all') {
+        results = results.filter(lawyer => 
+          lawyer.governorate === filters.governorate ||
+          lawyer.location.includes(getGovernorateName(filters.governorate!))
+        );
+      }
+
+      // Filter by specialty
+      if (filters.specialty && filters.specialty !== 'all') {
+        results = results.filter(lawyer =>
+          lawyer.specialty?.includes(filters.specialty!)
+        );
+      }
+
+      // Sort by relevance (active users first, then by followers)
+      results.sort((a, b) => {
+        if (a.isActive !== b.isActive) return a.isActive ? -1 : 1;
+        return (b.followerCount || 0) - (a.followerCount || 0);
       });
     }
 
-    // Filter by governorate
-    if (filters.governorate && filters.governorate !== 'all') {
-      results = results.filter(lawyer => 
-        lawyer.governorate === filters.governorate ||
-        lawyer.location.includes(getGovernorateName(filters.governorate!))
-      );
-    }
-
-    // Filter by specialty
-    if (filters.specialty && filters.specialty !== 'all') {
-      results = results.filter(lawyer =>
-        lawyer.specialty?.includes(filters.specialty!)
-      );
-    }
-
-    // Sort by relevance (active users first, then by followers)
-    results.sort((a, b) => {
-      if (a.isActive !== b.isActive) return a.isActive ? -1 : 1;
-      return (b.followerCount || 0) - (a.followerCount || 0);
-    });
-
     // Pagination
-    const totalResults = results.length;
+    totalResults = totalResults || results.length;
     const totalPages = Math.ceil(totalResults / filters.limit);
     const startIndex = (filters.page - 1) * filters.limit;
     const paginatedResults = results.slice(startIndex, startIndex + filters.limit);
@@ -274,8 +288,13 @@ export async function GET(request: NextRequest) {
         meta: {
           responseTime: `${responseTime}ms`,
           timestamp: new Date().toISOString(),
-          source: 'LinkedIn Integration (Demo)',
+          source: source,
+          hasRealAPI: !!useRealAPI,
         },
+        availableOptions: {
+          governorates: getEgyptianGovernorates(),
+          specialties: getLegalSpecialties(),
+        }
       },
     });
 
@@ -288,7 +307,7 @@ export async function GET(request: NextRequest) {
     response.headers.set('X-Content-Type-Options', 'nosniff');
     response.headers.set('X-Frame-Options', 'DENY');
 
-    console.log(`[LINKEDIN] Search completed in ${responseTime}ms - ${totalResults} results`);
+    console.log(`[LINKEDIN] Search completed in ${responseTime}ms - ${totalResults} results (${source})`);
 
     return response;
 
@@ -306,12 +325,12 @@ export async function GET(request: NextRequest) {
 }
 
 /**
- * POST /api/linkedin/import - Import/verify LinkedIn profile
+ * POST /api/linkedin/import - Import/verify LinkedIn profile (Real Verification)
  */
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { linkedinUrl, linkedinId } = body;
+    const { linkedinUrl, linkedinId, userId } = body;
 
     // Validate input
     if (!linkedinUrl && !linkedinId) {
@@ -333,18 +352,44 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // In production, this would:
-    // 1. Call LinkedIn API to fetch profile
-    // 2. Verify the user owns this profile
-    // 3. Cache the data
-    
-    // Mock response
+    // Perform real verification
+    const verification = await verifyLinkedInProfile(
+      sanitizedUrl || `https://www.linkedin.com/in/${sanitizedId}`,
+      body.claimedData
+    );
+
+    // If user is logged in, save the verification result
+    if (userId && verification.isValid) {
+      try {
+        await db.linkedInProfile.upsert({
+          where: { linkedinId: sanitizedId || extractProfileId(sanitizedUrl!) || '' },
+          update: {
+            linkedinVerified: verification.verificationScore >= 70,
+            linkedinData: JSON.stringify(verification.profile),
+            verifiedAt: new Date(),
+            updatedAt: new Date()
+          },
+          create: {
+            userId,
+            linkedinId: sanitizedId || extractProfileId(sanitizedUrl!) || '',
+            linkedinUrl: sanitizedUrl || `https://www.linkedin.com/in/${sanitizedId}`,
+            linkedinVerified: verification.verificationScore >= 70,
+            linkedinData: JSON.stringify(verification.profile)
+          }
+        });
+      } catch (dbError) {
+        console.error('[LinkedIn] Database error:', dbError);
+      }
+    }
+
     return NextResponse.json({
       success: true,
       data: {
-        message: 'Profile import initiated',
-        status: 'pending_verification',
-        instructions: 'Please verify your LinkedIn account to complete import.',
+        isValid: verification.isValid,
+        verificationScore: verification.verificationScore,
+        message: verification.message || 'Profile verification completed',
+        status: verification.isValid ? 'verified' : 'pending_manual_review',
+        ...(verification.profile && { profile: verification.profile })
       },
     });
 
@@ -352,10 +397,27 @@ export async function POST(request: NextRequest) {
     console.error('[LINKEDIN] Import error:', error);
     
     return NextResponse.json(
-      { success: false, error: 'Failed to import LinkedIn profile' },
+      { success: false, error: 'Failed to import/verify LinkedIn profile' },
       { status: 500 }
     );
   }
+}
+
+/**
+ * GET /api/linkedin/auth-url - Get LinkedIn OAuth authorization URL
+ */
+export async function OPTIONS() {
+  return NextResponse.json({
+    authUrl: getLinkedInAuthUrl(),
+    scopes: LINKEDIN_CONFIG.SCOPES.split(' '),
+    instructions: [
+      '1. Redirect user to authUrl',
+      '2. User authenticates with LinkedIn',
+      '3. LinkedIn redirects to callback with code',
+      '4. Exchange code for access token',
+      '5. Use token to fetch profile data'
+    ]
+  });
 }
 
 // Helper functions
@@ -371,7 +433,20 @@ function getGovernorateName(code: string): string {
   return names[code] || code;
 }
 
+function mapLocationToGovernorate(countryCode?: string): string {
+  // Map country codes to Egyptian governorates
+  const mapping: Record<string, string> = {
+    'EG': 'cairo', // Default to Cairo for Egypt
+  };
+  return mapping[countryCode || ''] || 'other';
+}
+
 function isValidLinkedInUrl(url: string): boolean {
   const pattern = /^https?:\/\/(www\.)?linkedin\.com\/(in|company)\/[\w-]+\/?$/i;
   return pattern.test(url);
+}
+
+function extractProfileId(url: string): string | null {
+  const match = url.match(/linkedin\.com\/in\/([\w-]+)/);
+  return match ? match[1] : null;
 }
