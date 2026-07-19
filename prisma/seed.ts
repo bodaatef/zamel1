@@ -209,8 +209,8 @@ async function main() {
   });
 
   // Office Owners (3 offices)
-  const officeOwners = [];
-  const officeProfiles = [];
+  const officeOwners: any[] = [];
+  const officeProfiles: any[] = [];
 
   for (let i = 0; i < 3; i++) {
     const user = await prisma.user.create({
@@ -271,8 +271,8 @@ async function main() {
   }
 
   // Lawyers (20 lawyers)
-  const lawyerUsers = [];
-  const lawyerProfiles = [];
+  const lawyerUsers: any[] = [];
+  const lawyerProfiles: any[] = [];
 
   const firstNames = ["أحمد", "محمد", "خالد", "عمر", "حسن", "سعيد", "محمود", "علي", "حسين", "إبراهيم"];
   const lastNames = ["محمد", "أحمد", "عبدالله", "حسن", "علي", "إبراهيم", "حسين", "سعيد", "خالد", "محمود"];
@@ -386,7 +386,7 @@ async function main() {
     OpportunityType.RESEARCH,
   ];
 
-  const opportunities = [];
+  const opportunities: any[] = [];
 
   for (let i = 0; i < 15; i++) {
     const opp = await prisma.opportunity.create({

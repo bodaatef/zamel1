@@ -11,7 +11,8 @@ import {
   verifyLinkedInProfile,
   getEgyptianGovernorates,
   getLegalSpecialties,
-  getLinkedInAuthUrl
+  getLinkedInAuthUrl,
+  LINKEDIN_CONFIG
 } from '@/lib/linkedin/api';
 import { db } from '@/lib/db';
 
@@ -153,13 +154,13 @@ export async function GET(request: NextRequest) {
       query: sanitizeInput(searchParams.get('q') || ''),
       governorate: sanitizeInput(searchParams.get('governorate') || 'all'),
       specialty: sanitizeInput(searchParams.get('specialty') || 'all'),
-      page: parseInt(searchParams.get('page') || '1'),
-      limit: parseInt(searchParams.get('limit') || '10'),
+      page: Math.max(1, parseInt(searchParams.get('page') || '1')),
+      limit: Math.min(50, Math.max(1, parseInt(searchParams.get('limit') || '10'))),
     };
 
-    // Validate pagination
-    if (filters.page < 1) filters.page = 1;
-    if (filters.limit < 1 || filters.limit > 50) filters.limit = 10;
+    // Validate pagination (filters.page and filters.limit are guaranteed to have values from above)
+    const page = Math.max(1, filters.page || 1)
+    const limit = Math.min(50, Math.max(1, filters.limit || 10))
 
     // Check if we should use real API or mock data
     const useRealAPI = process.env.LINKEDIN_CLIENT_ID && process.env.LINKEDIN_CLIENT_SECRET;
@@ -175,8 +176,8 @@ export async function GET(request: NextRequest) {
           keywords: filters.query || undefined,
           location: filters.governorate !== 'all' ? filters.governorate : undefined,
           specialty: filters.specialty !== 'all' ? filters.specialty : undefined,
-          currentPage: filters.page,
-          pageSize: filters.limit
+          currentPage: page,
+          pageSize: limit
         });
 
         results = apiResults.profiles.map(profile => ({
@@ -261,9 +262,9 @@ export async function GET(request: NextRequest) {
 
     // Pagination
     totalResults = totalResults || results.length;
-    const totalPages = Math.ceil(totalResults / filters.limit);
-    const startIndex = (filters.page - 1) * filters.limit;
-    const paginatedResults = results.slice(startIndex, startIndex + filters.limit);
+    const totalPages = Math.ceil(totalResults / limit);
+    const startIndex = (page - 1) * limit;
+    const paginatedResults = results.slice(startIndex, startIndex + limit);
 
     // ==================== RESPONSE ====================
     
@@ -274,11 +275,11 @@ export async function GET(request: NextRequest) {
       data: {
         lawyers: paginatedResults,
         pagination: {
-          currentPage: filters.page,
+          currentPage: page,
           totalPages,
           totalResults,
-          hasNextPage: filters.page < totalPages,
-          hasPrevPage: filters.page > 1,
+          hasNextPage: page < totalPages,
+          hasPrevPage: page > 1,
         },
         filters: {
           query: filters.query,

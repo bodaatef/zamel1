@@ -20,10 +20,13 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Find transaction by Paymob order ID
-    const transaction = await db.transaction.findFirst({
+    // Find transaction by Paymob order ID (stored in metadata)
+    const transactions = await db.transaction.findMany({
       where: {
-        paymobOrderId: result.orderId.toString()
+        OR: [
+          { metadata: { contains: result.orderId.toString() } },
+          { externalRef: result.orderId.toString() }
+        ]
       },
       include: {
         consultation: true,
@@ -31,75 +34,83 @@ export async function POST(request: NextRequest) {
       }
     })
 
+    const transaction = transactions[0]
+
     if (!transaction) {
       console.error('[Paymob Callback] Transaction not found for order:', result.orderId)
       return NextResponse.json({ success: false }, { status: 404 })
     }
 
+    // Parse existing metadata
+    let meta: Record<string, any> = {}
+    try {
+      meta = transaction.metadata ? JSON.parse(transaction.metadata as string) : {}
+    } catch (e) {
+      meta = {}
+    }
+
     // Update transaction status
-    const newStatus = result.isSuccessful ? 'completed' : 'failed'
+    const newStatus = result.isSuccessful ? 'PAID' : 'FAILED'
     
     await db.transaction.update({
       where: { id: transaction.id },
       data: {
         status: newStatus,
-        paymobTransactionId: result.transactionId.toString(),
-        completedAt: result.isSuccessful ? new Date() : null,
+        paidAt: result.isSuccessful ? new Date() : null,
+        externalRef: result.transactionId.toString(),
+        metadata: JSON.stringify({
+          ...meta,
+          paymobOrderId: result.orderId.toString(),
+          paymobTransactionId: result.transactionId.toString()
+        }),
         updatedAt: new Date()
       }
     })
 
     // If payment successful, update related records
-    if (result.isSuccessful) {
-      // Update consultation status if this is a consultation payment
-      if (transaction.consultationId) {
-        await db.consultation.update({
-          where: { id: transaction.consultationId },
-          data: {
-            status: 'paid',
-            paidAt: new Date(),
-            transactionId: transaction.id
-          }
-        })
+    if (result.isSuccessful && transaction.consultationId) {
+      // Update consultation status
+      await db.consultation.update({
+        where: { id: transaction.consultationId },
+        data: {
+          status: 'COMPLETED',
+          paidAt: new Date()
+        }
+      })
 
-        // Create platform commission record
-        const metadata = JSON.parse(transaction.metadata || '{}')
-        const commission = metadata.commission || 0
+      // Create platform commission record
+      const commission = (meta.commission || meta.commissionAmount || 0)
+      
+      await db.platformCommission.create({
+        data: {
+          name: `Commission for order ${result.orderId}`,
+          description: `Platform fee for consultation payment`,
+          defaultPercentage: 15,
+          consultationFee: 5,
+          isActive: true
+        }
+      })
+
+      // Create lawyer payout record
+      if (meta.lawyerId) {
+        const lawyerEarnings = (meta.lawyerEarnings || 0) || (transaction.amount * 0.85)
         
-        await db.platformCommission.create({
-          data: {
-            transactionId: transaction.id,
-            consultationId: transaction.consultationId,
-            lawyerId: metadata.lawyerId,
-            totalAmount: transaction.amount,
-            commissionAmount: commission,
-            fixedFee: 5,
-            percentageFee: commission - 5,
-            status: 'pending_payout'
-          }
-        })
-
-        // Create lawyer payout record
         await db.lawyerPayout.create({
           data: {
-            lawyerId: metadata.lawyerId,
-            transactionId: transaction.id,
-            amount: metadata.lawyerEarnings || (transaction.amount - commission),
-            status: 'pending',
-            dueDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) // 7 days from now
+            lawyerId: meta.lawyerId,
+            transactionIds: JSON.stringify([transaction.id]),
+            totalAmount: transaction.amount,
+            platformFees: commission || (transaction.amount * 0.15),
+            netAmount: lawyerEarnings,
+            status: 'PENDING',
+            requestedAt: new Date()
           }
         })
       }
 
       console.log(`[Paymob Callback] Payment successful for order ${result.orderId}`)
       
-      // Here you could trigger:
-      // - Email notification to user
-      // - SMS notification
-      // - WebSocket notification to lawyer
-      // - Webhook to external services
-      
-    } else {
+    } else if (!result.isSuccessful) {
       console.warn(`[Paymob Callback] Payment failed for order ${result.orderId}`)
     }
 

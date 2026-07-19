@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { sendNotification, sendOtp } from '@/lib/notifications/sms'
+import { sendOtp } from '@/lib/notifications/sms'
 import { sendEmail } from '@/lib/notifications/email'
+import { sendNotification } from '@/lib/notifications/index'
 import { db } from '@/lib/db'
 
 // POST /api/notifications/send - Send a notification
