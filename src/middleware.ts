@@ -21,6 +21,7 @@ const PUBLIC_PATHS = new Set([
 ]);
 
 const PUBLIC_API_PREFIXES = [
+  '/api/auth',          // login (POST), current user (GET), logout (DELETE)
   '/api/auth/login',
   '/api/auth/register',
   '/api/auth/refresh',
