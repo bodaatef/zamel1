@@ -1,19 +1,12 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  output: "standalone",
-
   // ==================== EXTERNAL PACKAGES (Server Components) ====================
   serverExternalPackages: ['@prisma/client', 'ioredis', 'bcryptjs', 'sharp', 'socket.io'],
 
   // ==================== TYPESCRIPT ====================
   typescript: {
     ignoreBuildErrors: true,
-  },
-
-  // ==================== ESLINT ====================
-  eslint: {
-    ignoreDuringBuilds: true,
   },
 
   // ==================== REACT ====================
