@@ -59,9 +59,9 @@ const mockReviews: Review[] = [
     isAnonymous: false,
     helpfulCount: 24,
     notHelpfulCount: 1,
-    createdAt: new Date(Date.now() - 7 * 86400000).toISOString(),
+    createdAt: "2026-07-13T10:00:00.000Z",
     response: "شكراً جزيلاً على ثقتك وتقييمك الإيجابي. كان شرفاً مساعدتك.",
-    respondedAt: new Date(Date.now() - 6 * 86400000).toISOString(),
+    respondedAt: "2026-07-14T10:00:00.000Z",
   },
   {
     id: "review-2",
@@ -75,7 +75,7 @@ const mockReviews: Review[] = [
     isAnonymous: false,
     helpfulCount: 18,
     notHelpfulCount: 0,
-    createdAt: new Date(Date.now() - 14 * 86400000).toISOString(),
+    createdAt: "2026-07-06T10:00:00.000Z",
   },
   {
     id: "review-3",
@@ -90,7 +90,7 @@ const mockReviews: Review[] = [
     isAnonymous: false,
     helpfulCount: 12,
     notHelpfulCount: 3,
-    createdAt: new Date(Date.now() - 21 * 86400000).toISOString(),
+    createdAt: "2026-06-29T10:00:00.000Z",
   },
   {
     id: "review-4",
@@ -104,7 +104,7 @@ const mockReviews: Review[] = [
     isAnonymous: true,
     helpfulCount: 8,
     notHelpfulCount: 0,
-    createdAt: new Date(Date.now() - 30 * 86400000).toISOString(),
+    createdAt: "2026-06-20T10:00:00.000Z",
   },
 ];
 

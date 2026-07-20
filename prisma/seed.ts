@@ -1,5 +1,4 @@
 import { PrismaClient } from "@prisma/client";
-import { UserRole, UserStatus, BarDegree, BarSection, OpportunityType, OpportunityStatus, ApplicationStatus, VerificationStatus, SubscriptionPlan, SubscriptionStatus } from "@prisma/client";
 
 const prisma = new PrismaClient();
 
@@ -202,8 +201,8 @@ async function main() {
       passwordHash: "$2a$12$dummy_hash_for_demo",
       name: "مدير النظام",
       nameEn: "System Admin",
-      role: UserRole.SUPER_ADMIN,
-      status: UserStatus.ACTIVE,
+      role: "SUPER_ADMIN",
+      status: "ACTIVE",
       emailVerified: true,
     },
   });
@@ -219,8 +218,8 @@ async function main() {
         passwordHash: "$2a$12$dummy_hash_for_demo",
         name: [`مكتب الأفاق القانوني`, `شركة المستقبل القانوني`, `المجموعة القانونية المتحدة`][i],
         nameEn: [`Al-Afaq Legal Firm`, `Future Legal Co.`, `United Legal Group`][i],
-        role: UserRole.OFFICE_OWNER,
-        status: UserStatus.ACTIVE,
+        role: "OFFICE_OWNER",
+        status: "ACTIVE",
         emailVerified: true,
       },
     });
@@ -248,7 +247,7 @@ async function main() {
           "شارع جامعة العربية، الدقي، الجيزة",
           "محور سيد جابر، سموحة، الإسكندرية"
         ][i],
-        verificationStatus: VerificationStatus.VERIFIED,
+        verificationStatus: "VERIFIED",
         verifiedAt: new Date(),
         opportunityCount: [5, 8, 3][i],
         hireCount: [15, 25, 8][i],
@@ -262,7 +261,7 @@ async function main() {
       data: {
         userId: user.id,
         planId: plans[i === 0 ? 2 : (i === 1 ? 1 : 0)].id, // Professional, Basic, Free
-        status: SubscriptionStatus.ACTIVE,
+        status: "ACTIVE",
         startDate: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
         endDate: new Date(Date.now() + 330 * 24 * 60 * 60 * 1000),
         autoRenew: true,
@@ -287,15 +286,15 @@ async function main() {
         passwordHash: "$2a$12$dummy_hash_for_demo",
         name: `${firstName} ${lastName}`,
         nameEn: `${firstName} ${lastName}`,
-        role: i < 15 ? UserRole.REGISTERED_LAWYER : (i < 18 ? UserRole.LAW_STUDENT : UserRole.TRAINEE_LAWYER),
-        status: UserStatus.ACTIVE,
+        role: i < 15 ? "REGISTERED_LAWYER" : (i < 18 ? "LAW_STUDENT" : "TRAINEE_LAWYER"),
+        status: "ACTIVE",
         emailVerified: true,
         avatarUrl: null,
       },
     });
     lawyerUsers.push(user);
 
-    const barDegrees = [BarDegree.MUBAZI, BarDegree.QABIL, BarDegree.NAZIH, BarDegree.MUNTAKHAB];
+    const barDegrees = ["MUBAZI", "QABIL", "NAZIH", "MUNTAKHAB"];
     const profile = await prisma.lawyerProfile.create({
       data: {
         userId: user.id,
@@ -307,9 +306,9 @@ async function main() {
         nationality: "مصري",
         barNumber: `${100000 + i}`,
         barDegree: i < 10 ? barDegrees[i % 4] : null,
-        barSection: BarSection.CAIRO,
+          barSection: "CAIRO",
         barRegistrationDate: new Date(2020 - i, 1, 1),
-        verificationStatus: i < 12 ? VerificationStatus.VERIFIED : (i < 16 ? VerificationStatus.PENDING : VerificationStatus.NOT_SUBMITTED),
+        verificationStatus: i < 12 ? "VERIFIED" : (i < 16 ? "PENDING" : "NOT_SUBMITTED"),
         verifiedAt: i < 12 ? new Date() : null,
         governorateId: [cairoId, gizaId, alexId][i % 3],
         address: [
@@ -337,7 +336,7 @@ async function main() {
           lawyerProfileId: profile.id,
           barDegree: barDegrees[i % 4]!,
           barNumber: `${100000 + i}`,
-          barSection: BarSection.CAIRO,
+        barSection: "CAIRO",
           registrationDate: new Date(2020 - i, 1, 1),
           verified: true,
           verifiedAt: new Date(),
@@ -369,21 +368,21 @@ async function main() {
   ];
 
   const opportunityTypes = [
-    OpportunityType.FULL_TIME_JOB,
-    OpportunityType.COURT_COVERAGE,
-    OpportunityType.INTERNSHIP,
-    OpportunityType.FULL_TIME_JOB,
-    OpportunityType.PART_TIME_JOB,
-    OpportunityType.FULL_TIME_JOB,
-    OpportunityType.FULL_TIME_JOB,
-    OpportunityType.CONSULTING,
-    OpportunityType.FULL_TIME_JOB,
-    OpportunityType.FULL_TIME_JOB,
-    OpportunityType.FULL_TIME_JOB,
-    OpportunityType.PART_TIME_JOB,
-    OpportunityType.COURT_COVERAGE,
-    OpportunityType.FULL_TIME_JOB,
-    OpportunityType.RESEARCH,
+    "FULL_TIME_JOB",
+    "COURT_COVERAGE",
+    "INTERNSHIP",
+    "FULL_TIME_JOB",
+    "PART_TIME_JOB",
+    "FULL_TIME_JOB",
+    "FULL_TIME_JOB",
+    "CONSULTING",
+    "FULL_TIME_JOB",
+    "FULL_TIME_JOB",
+    "FULL_TIME_JOB",
+    "PART_TIME_JOB",
+    "COURT_COVERAGE",
+    "FULL_TIME_JOB",
+    "RESEARCH",
   ];
 
   const opportunities: any[] = [];
@@ -397,7 +396,7 @@ async function main() {
         requirements: `- خريج كلية الحقوق\n- خبرة سابقة في المجال\n- إجادة اللغة العربية\n- مهارات تواصل ممتازة`,
         benefits: `- راتب تنافسي\n- تأمين اجتماعي\n- بيئة عمل محفزة\n- فرص تطوير مهني`,
         type: opportunityTypes[i],
-        status: OpportunityStatus.APPROVED,
+        status: "APPROVED",
         isRemote: i % 5 === 0,
         governorateId: [cairoId, gizaId, alexId][i % 3],
         salaryMin: [8000, 300, 0, 15000, 5000, 12000, 10000, 20000, 7000, 6000, 5500, 4000, 350, 9000, 4500][i],
@@ -437,11 +436,11 @@ async function main() {
             lawyerProfileId: lawyerProfiles[lawyerIdx].id,
             userId: lawyerUsers[lawyerIdx].id,
             status: [
-              ApplicationStatus.SUBMITTED,
-              ApplicationStatus.VIEWED,
-              ApplicationStatus.SHORTLISTED,
-              ApplicationStatus.CONTACT_REQUESTED,
-              ApplicationStatus.HIRED,
+              "SUBMITTED",
+              "VIEWED",
+              "SHORTLISTED",
+              "CONTACT_REQUESTED",
+              "HIRED",
             ][appIdx % 5],
             coverLetter: appIdx % 3 === 0 
               ? "أنا شغوف بهذه الفرصة وأعتقد أن مهارتي وخبرتي تجعلني المرشح المثالي." 

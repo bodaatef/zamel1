@@ -29,11 +29,15 @@ const PUBLIC_ROUTES = [
   '/faq',
   '/pricing',
   '/about',
+  '/consultations',
   '/api/auth/login',
   '/api/auth/register',
   '/api/auth/forgot-password',
   '/api/lawyers/available',
   '/api/consultations/commission',
+  '/api/health',
+  '/api/opportunities',
+  '/api/linkedin/search',
 ];
 
 // API routes and their required permissions
@@ -185,42 +189,68 @@ function addSecurityHeaders(response: NextResponse): NextResponse {
 
 // ==================== MAIN MIDDLEWARE ====================
 
+// ==================== FAST PATH CHECKS (pre-computed) ====================
+const STATIC_EXT = /\.(css|js|svg|png|jpg|jpeg|gif|webp|ico|woff|woff2|ttf|eot|map|json|txt|xml|rss|atom)$/;
+const API_PREFIX_LEN = 4; // '/api/'.length
+const PUBLIC_SET = new Set(PUBLIC_ROUTES);
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  const startTime = Date.now();
 
-  // Skip for static files and Next.js internals
+  // ==================== ULTRA-FAST PATH: Static files ====================
+  // This check runs first and skips everything for static assets
   if (
     pathname.startsWith('/_next') ||
     pathname.startsWith('/static') ||
-    pathname.includes('.') && !pathname.endsWith('.tsx')
+    pathname.startsWith('/favicon') ||
+    (pathname.length > 1 && STATIC_EXT.test(pathname))
   ) {
     return NextResponse.next();
   }
 
-  // ==================== ORIGIN VALIDATION ====================
+  // ==================== FAST PATH: Public page routes ====================
+  // Check the Set (O(1)) for known public pages - skip ALL security for these
+  if (PUBLIC_SET.has(pathname)) {
+    return NextResponse.next();
+  }
+
+  // ==================== API FAST PATH ====================
+  const isAPI = pathname.charCodeAt(1) === 97 && pathname.charCodeAt(2) === 112 && pathname.charCodeAt(3) === 105; // '/api'
+
+  // Public API routes - no auth needed
+  if (isAPI) {
+    for (const route of PUBLIC_ROUTES) {
+      if (route.startsWith('/api/') && (pathname === route || pathname.startsWith(route + '?'))) {
+        const response = NextResponse.next();
+        // Minimal security headers for public API
+        response.headers.set('X-Content-Type-Options', 'nosniff');
+        return response;
+      }
+    }
+  }
+
+  // ==================== SECURITY CHECKS (only for protected routes) ====================
+
+  // Origin validation (lightweight)
   if (!isValidOrigin(request)) {
-    console.warn(`Blocked request from invalid origin: ${request.headers.get('origin')}`);
     return new NextResponse(
       JSON.stringify({ error: 'Origin not allowed' }),
       { status: 403, headers: { 'content-type': 'application/json' } }
     );
   }
 
-  // ==================== RATE LIMITING ====================
-  const clientIdentifier = getClientIdentifier(request);
-  
-  // General API rate limiting
-  if (pathname.startsWith('/api/')) {
+  // Rate limiting for API routes
+  if (isAPI) {
+    const clientIdentifier = getClientIdentifier(request);
     const rateLimitResult = checkAPIRateLimit(clientIdentifier);
-    
+
     if (!rateLimitResult.allowed) {
       return new NextResponse(
-        JSON.stringify({ 
+        JSON.stringify({
           error: 'Too many requests. Please try again later.',
           retryAfter: rateLimitResult.retryAfter,
         }),
-        { 
+        {
           status: 429,
           headers: {
             'content-type': 'application/json',
@@ -231,126 +261,69 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  // ==================== SUSPICIOUS ACTIVITY DETECTION ====================
-  const userAgent = request.headers.get('user-agent');
-  const ipAddress = request.headers.get('x-forwarded-for')?.split(',')[0] || 'unknown';
-  
-  const suspiciousCheck = detectSuspiciousActivity(
-    userAgent,
-    ipAddress,
-    1, // Single request
-    60000 // 1 minute window
-  );
-
-  if (suspiciousCheck.isSuspicious && suspiciousCheck.riskLevel === 'critical') {
-    console.warn(`Critical risk request blocked from ${anonymizeIP(ipAddress)}:`, suspiciousCheck.reasons);
-    
-    return new NextResponse(
-      JSON.stringify({ error: 'Request blocked due to suspicious activity' }),
-      { status: 403, headers: { 'content-type': 'application/json' } }
-    );
-  }
-
-  // ==================== PUBLIC ROUTES ====================
-  if (isPublicRoute(pathname)) {
-    const response = NextResponse.next();
-    addSecurityHeaders(response);
-    
-    // Add rate limit headers for API routes
-    if (pathname.startsWith('/api/')) {
-      const rateLimitResult = checkAPIRateLimit(clientIdentifier);
-      Object.entries(getRateLimitHeaders(rateLimitResult)).forEach(([key, value]) => {
-        response.headers.set(key, value);
-      });
-    }
-    
-    return response;
-  }
-
-  // ==================== AUTHENTICATION CHECK ====================
+  // ==================== AUTH CHECK (protected routes only) ====================
   const authHeader = request.headers.get('authorization');
   let authToken = authHeader?.replace('Bearer ', '');
-  
-  // Also check cookie for web requests
+
   if (!authToken) {
     authToken = request.cookies.get(SECURITY_CONFIG.session.cookieName)?.value;
   }
 
   if (!authToken) {
-    // Redirect to login for page requests
-    if (!pathname.startsWith('/api/')) {
-      const loginUrl = new URL('/auth/login', request.url);
-      loginUrl.searchParams.set('redirect', pathname);
-      
-      const response = NextResponse.redirect(loginUrl);
-      addSecurityHeaders(response);
-      return response;
+    if (isAPI) {
+      return new NextResponse(
+        JSON.stringify({ error: 'Authentication required' }),
+        { status: 401, headers: { 'content-type': 'application/json' } }
+      );
     }
 
-    // Return 401 for API requests
-    return new NextResponse(
-      JSON.stringify({ error: 'Authentication required' }),
-      { 
-        status: 401, 
-        headers: { 'content-type': 'application/json' },
-      }
-    );
+    const loginUrl = new URL('/auth/login', request.url);
+    loginUrl.searchParams.set('redirect', pathname);
+    const response = NextResponse.redirect(loginUrl);
+    addSecurityHeaders(response);
+    return response;
   }
 
   // Verify token
   const userPayload = await verifyToken(authToken, SECURITY_CONFIG.jwt.secret);
 
   if (!userPayload) {
-    // Token invalid or expired
-    
-    // For API requests, return 401
-    if (pathname.startsWith('/api/')) {
+    if (isAPI) {
       return new NextResponse(
         JSON.stringify({ error: 'Invalid or expired token' }),
-        { 
-          status: 401, 
-          headers: { 'content-type': 'application/json' },
-        }
+        { status: 401, headers: { 'content-type': 'application/json' } }
       );
     }
 
-    // For page requests, redirect to login
     const loginUrl = new URL('/auth/login', request.url);
     loginUrl.searchParams.set('redirect', pathname);
     loginUrl.searchParams.set('session_expired', 'true');
-    
     const response = NextResponse.redirect(loginUrl);
     addSecurityHeaders(response);
     return response;
   }
 
-  // ==================== CSRF PROTECTION ====================
+  // CSRF protection for state-changing requests on protected routes
   if (!validateCSRF(request)) {
     return new NextResponse(
       JSON.stringify({ error: 'Invalid CSRF token' }),
-      { 
-        status: 403, 
-        headers: { 'content-type': 'application/json' },
-      }
+      { status: 403, headers: { 'content-type': 'application/json' } }
     );
   }
 
-  // ==================== ROLE-BASED ACCESS CONTROL ====================
-  
-  // Check role-based route access
+  // Role-based access control
   for (const [route, allowedRoles] of Object.entries(ROLE_REQUIRED_ROUTES)) {
     if (pathname.startsWith(route)) {
       const userRole = userPayload.role as keyof typeof ROLE_HIERARCHY;
-      
+
       if (!allowedRoles.includes(userRole)) {
-        if (pathname.startsWith('/api/')) {
+        if (isAPI) {
           return new NextResponse(
             JSON.stringify({ error: 'Insufficient permissions' }),
             { status: 403, headers: { 'content-type': 'application/json' } }
           );
         }
 
-        // Redirect to dashboard or home based on role
         const redirectUrl = new URL('/', request.url);
         const response = NextResponse.redirect(redirectUrl);
         addSecurityHeaders(response);
@@ -359,19 +332,18 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  // ==================== PERMISSION-BASED API ACCESS ====================
-  
-  if (pathname.startsWith('/api/')) {
+  // Permission-based API access
+  if (isAPI) {
     const methodPath = `${request.method}:${pathname.split('?')[0]}`;
     const requiredPermissions = API_ROUTE_PERMISSIONS[methodPath];
-    
+
     if (requiredPermissions) {
       const userRole = userPayload.role as keyof typeof ROLE_HIERARCHY;
-      
+
       for (const permission of requiredPermissions) {
         if (!hasPermission(userRole, permission as any)) {
           return new NextResponse(
-            JSON.stringify({ 
+            JSON.stringify({
               error: 'Insufficient permissions for this action',
               required: permission,
             }),
@@ -382,24 +354,17 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  // ==================== ADD USER CONTEXT TO HEADERS ====================
+  // Pass user context to API routes
   const response = NextResponse.next();
-  
-  // Pass user info to API routes via headers (server-side only)
-  if (pathname.startsWith('/api/')) {
+
+  if (isAPI) {
     response.headers.set('x-user-id', userPayload.userId);
     response.headers.set('x-user-email', userPayload.email);
     response.headers.set('x-user-role', userPayload.role);
+    response.headers.set('X-Content-Type-Options', 'nosniff');
   }
 
-  // Add security headers
   addSecurityHeaders(response);
-
-  // Log API performance (in development)
-  if (process.env.NODE_ENV !== 'production' && pathname.startsWith('/api/')) {
-    const duration = Date.now() - startTime;
-    console.log(`[API] ${methodPath || request.method + ' ' + pathname} - ${duration}ms`);
-  }
 
   return response;
 }

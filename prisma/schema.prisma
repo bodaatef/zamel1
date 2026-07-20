@@ -6,213 +6,8 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "sqlite"
   url      = env("DATABASE_URL")
-}
-
-// ==================== ENUMS ====================
-
-enum UserRole {
-  SUPER_ADMIN
-  ADMIN
-  MODERATOR
-  LAW_STUDENT
-  LAW_GRADUATE
-  TRAINEE_LAWYER
-  REGISTERED_LAWYER
-  OFFICE_OWNER
-  OFFICE_RECRUITER
-  OFFICE_REVIEWER
-}
-
-enum UserStatus {
-  ACTIVE
-  INACTIVE
-  SUSPENDED
-  PENDING_VERIFICATION
-  BANNED
-}
-
-enum BarDegree {
-  NAZIH
-  QABIL
-  MUBAZI
-  MUNTAKHAB
-  MUSHAWWAD
-  MURATTIB
-}
-
-enum BarSection {
-  CAIRO
-  ALEXANDRIA
-  TANTA
-  ISMAILIA
-  MANSOURA
-  ZAGAZIG
-  BANHA
-  MINYA
-  ASSIUT
-  SOHAG
-  QENA
-  ASWAN
-  MONOFIA
-  BEHEIRA
-  GIZA
-  KALYUBIA
-  SHARQIA
-  DAQAHLIA
-  GHARBIA
-  KAFR_EL_SHEIKH
-  DAMIETTA
-  PORT_SAID
-  SUEZ
-  MATRUH
-  NORTH_SINAI
-  SOUTH_SINAI
-  FAYOUM
-  BENI_SUEIF
-  RED_SEA
-  NEW_VALLEY
-  HELWAN
-  OCTOBER_6
-}
-
-enum OpportunityType {
-  INTERNSHIP
-  FULL_TIME_JOB
-  PART_TIME_JOB
-  COURT_COVERAGE
-  CASE_WORK
-  CONSULTING
-  RESEARCH
-  DRAFTING
-  REMOTE_WORK
-  OTHER
-}
-
-enum OpportunityStatus {
-  DRAFT
-  PENDING_REVIEW
-  APPROVED
-  ACTIVE
-  PAUSED
-  CLOSED
-  FILLED
-  EXPIRED
-  REJECTED
-}
-
-enum ApplicationStatus {
-  SUBMITTED
-  VIEWED
-  SHORTLISTED
-  CONTACT_REQUESTED
-  CONTACT_APPROVED
-  CONTACT_REJECTED
-  INTERVIEW_SCHEDULED
-  HIRED
-  WITHDRAWN
-  REJECTED
-}
-
-enum ContactRequestStatus {
-  PENDING
-  APPROVED
-  REJECTED
-  EXPIRED
-  CANCELLED
-}
-
-enum SubscriptionPlan {
-  FREE
-  BASIC
-  PROFESSIONAL
-  ENTERPRISE
-}
-
-enum SubscriptionStatus {
-  ACTIVE
-  EXPIRED
-  CANCELLED
-  SUSPENDED
-  TRIAL
-}
-
-enum NotificationType {
-  APPLICATION_UPDATE
-  NEW_OPPORTUNITY
-  CONTACT_REQUEST
-  SYSTEM_ANNOUNCEMENT
-  VERIFICATION_STATUS
-  SUBSCRIPTION_UPDATE
-  PAYMENT_RECEIVED
-  REPORT_ACTION
-  OTHER
-}
-
-enum ReportStatus {
-  PENDING
-  UNDER_REVIEW
-  RESOLVED
-  DISMISSED
-  ACTION_TAKEN
-}
-
-enum ReportType {
-  FRAUD
-  INAPPROPRIATE_CONTENT
-  SPAM
-  HARASSMENT
-  FAKE_PROFILE
-  VIOLATION_OF_TERMS
-  OTHER
-}
-
-enum PlatformMode {
-  WAITLIST
-  CLOSED_BETA
-  LIVE
-  MAINTENANCE
-}
-
-enum ConsultationStatus {
-  PENDING
-  ACCEPTED
-  IN_PROGRESS
-  COMPLETED
-  CANCELLED
-  EXPIRED
-  REFUNDED
-}
-
-enum ConsultationType {
-  LEGAL_ADVICE
-  CONTRACT_REVIEW
-  BUSINESS_CONSULTATION
-  FAMILY_LAW
-  REAL_ESTATE
-  CRIMINAL_LAW
-  LABOR_LAW
-  INTELLECTUAL_PROPERTY
-  TAX_ADVICE
-  OTHER
-}
-
-enum PaymentStatus {
-  PENDING
-  PAID
-  FAILED
-  REFUNDED
-  PARTIALLY_REFUNDED
-}
-
-enum VerificationStatus {
-  NOT_SUBMITTED
-  PENDING
-  UNDER_REVIEW
-  VERIFIED
-  REJECTED
-  NEEDS_CHANGES
 }
 
 // ==================== MODELS ====================
@@ -220,13 +15,13 @@ enum VerificationStatus {
 model User {
   id                String             @id @default(cuid())
   email             String             @unique
-  passwordHash      String             @db.Text
+  passwordHash      String
   phone             String?            @unique
   name              String
   nameEn            String?
   avatarUrl         String?
-  role              UserRole           @default(LAW_STUDENT)
-  status            UserStatus         @default(ACTIVE)
+  role              String             @default("LAW_STUDENT")
+  status            String             @default("ACTIVE")
   isActive          Boolean            @default(true)
   emailVerified     Boolean            @default(false)
   emailVerifiedAt   DateTime?
@@ -268,8 +63,6 @@ model User {
   @@index([email])
   @@index([role])
   @@index([status])
-  @@index([isActive, status]) // Composite for auth queries
-  @@index([emailVerified, status]) // For verification queries
   
   // Additional fields for real-time features
   lastSeenAt         DateTime?
@@ -290,10 +83,10 @@ model LawyerProfile {
   nationalId          String?           @unique
   
   barNumber           String?
-  barDegree           BarDegree?
-  barSection          BarSection?
+  barDegree           String?
+  barSection          String?
   barRegistrationDate DateTime?
-  verificationStatus  VerificationStatus @default(NOT_SUBMITTED)
+  verificationStatus  String            @default("NOT_SUBMITTED")
   verifiedAt          DateTime?
   verifiedBy          String?
   
@@ -355,9 +148,9 @@ model LawyerBarRecord {
   lawyerProfileId     String
   lawyerProfile       LawyerProfile      @relation(fields: [lawyerProfileId], references: [id], onDelete: Cascade)
 
-  barDegree           BarDegree
+  barDegree           String
   barNumber           String
-  barSection          BarSection
+  barSection          String
   registrationDate    DateTime?
   cardImageUrl        String?
   cardBackImageUrl    String?
@@ -399,7 +192,7 @@ model OfficeProfile {
   practiceAreaIds     String?
   courtIds            String?
   
-  verificationStatus  VerificationStatus @default(NOT_SUBMITTED)
+  verificationStatus  String            @default("NOT_SUBMITTED")
   commercialRegister  String?
   taxCard             String?
   verifiedAt          DateTime?
@@ -577,8 +370,8 @@ model Opportunity {
   requirements        String?
   benefits            String?
   
-  type                OpportunityType
-  status              OpportunityStatus @default(DRAFT)
+  type                String
+  status              String            @default("DRAFT")
   
   isRemote            Boolean           @default(false)
   governorateId       String?
@@ -623,9 +416,6 @@ model Opportunity {
   @@index([type])
   @@index([governorateId])
   @@index([applicationDeadline])
-  @@index([status, type]) // Composite for filtering
-  @@index([status, createdAt]) // For listing active opportunities
-  @@index([governorateId, type]) // For location+type searches
 }
 
 model Application {
@@ -637,7 +427,7 @@ model Application {
   userId              String
   user                User              @relation(fields: [userId], references: [id])
 
-  status              ApplicationStatus @default(SUBMITTED)
+  status              String            @default("SUBMITTED")
   
   coverLetter         String?
   expectedSalary      Int?
@@ -699,7 +489,7 @@ model ContactRequest {
   application         Application?       @relation(fields: [applicationId], references: [id])
   
   message             String?
-  status              ContactRequestStatus @default(PENDING)
+  status              String            @default("PENDING")
   
   respondedAt         DateTime?
   respondedBy         String?
@@ -742,7 +532,7 @@ model Notification {
   userId              String
   user                User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   
-  type                NotificationType
+  type                String
   title               String
   body                 String?
   data                String?
@@ -795,7 +585,7 @@ model Subscription {
   planId              String
   plan                Plan              @relation(fields: [planId], references: [id])
 
-  status              SubscriptionStatus @default(TRIAL)
+  status              String            @default("TRIAL")
   
   startDate           DateTime           @default(now())
   endDate             DateTime?
@@ -824,8 +614,8 @@ model Report {
   reportedUserId      String?
   reportedUser        User?             @relation("Reported", fields: [reportedUserId], references: [id])
   
-  type                ReportType
-  status              ReportStatus      @default(PENDING)
+  type                String
+  status              String            @default("PENDING")
   
   subject             String
   subjectType         String?
@@ -845,7 +635,6 @@ model Report {
   @@index([reporterUserId])
   @@index([reportedUserId])
   @@index([status])
-  @@index([subjectType, subjectId])
 }
 
 // ==================== AUDIT LOGS ====================
@@ -901,8 +690,8 @@ model Consultation {
   lawyerProfileId     String
   lawyerProfile      LawyerProfile     @relation(fields: [lawyerProfileId], references: [id])
   
-  type                ConsultationType
-  status              ConsultationStatus @default(PENDING)
+  type                String
+  status              String            @default("PENDING")
   
   title               String
   description         String?
@@ -917,7 +706,7 @@ model Consultation {
   totalPrice          Float
   currency            String            @default("EGP")
   
-  paymentStatus       PaymentStatus     @default(PENDING)
+  paymentStatus       String            @default("PENDING")
   paymentId           String?
   paidAt              DateTime?
   
@@ -1014,7 +803,7 @@ model Transaction {
   lawyerPayout        Float
   currency            String            @default("EGP")
   
-  status              PaymentStatus     @default(PENDING)
+  status              String            @default("PENDING")
   paymentMethod       String?           // card, wallet, bank_transfer
   externalRef         String?
   
@@ -1175,8 +964,6 @@ model Message {
   @@index([senderId])
   @@index([createdAt])
   @@index([replyToId])
-  @@index([conversationId, createdAt]) // Composite for message history queries
-  @@index([conversationId, senderId]) // For unread count queries
 }
 
 // ==================== NOTIFICATION LOGS ====================

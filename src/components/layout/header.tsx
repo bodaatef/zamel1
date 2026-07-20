@@ -30,7 +30,7 @@ const navigation = [
   },
   {
     name: "استشارات قانونية",
-    href: "/#consultations",
+    href: "/consultations",
     badge: "مباشر",
     icon: Video,
   },

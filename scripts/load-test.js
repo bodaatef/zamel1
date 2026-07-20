@@ -215,10 +215,9 @@ class LoadGenerator {
 
     while (!this.stopped && requestCount < this.config.requests) {
       const endpoint = userEndpoints[requestCount % userEndpoints.length]
+      const startTime = Date.now()
       
       try {
-        const startTime = Date.now()
-        
         await this.makeRequest(endpoint)
         
         const latency = Date.now() - startTime
@@ -228,10 +227,10 @@ class LoadGenerator {
           console.log(`  [User ${userId}] ✅ ${endpoint} (${latency}ms)`)
         }
       } catch (error) {
-        const latency = Date.now()
+        const latency = Date.now() - startTime
         const errorMsg = error.message || error.toString()
         
-        this.results.recordRequest(endpoint, latency - startTime, false, errorMsg)
+        this.results.recordRequest(endpoint, latency, false, errorMsg)
 
         if (this.config.verbose) {
           console.log(`  [User ${userId}] ❌ ${endpoint} (${errorMsg})`)

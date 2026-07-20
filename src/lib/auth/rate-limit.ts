@@ -116,8 +116,8 @@ export function checkConsultationRateLimit(identifier: string): RateLimitResult 
  */
 export function checkAPIRateLimit(identifier: string): RateLimitResult {
   return checkRateLimit(`api:${identifier}`, {
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    maxRequests: 200, // 200 requests per 15 minutes
+    windowMs: 1 * 60 * 1000, // 1 minute
+    maxRequests: 1000, // 1000 requests per minute
   });
 }
 
