@@ -247,18 +247,6 @@ export function getAllCircuitBreakersStatus(): Record<string, CircuitStats> {
  * Pre-configured circuit breakers for common services
  */
 export const ServiceCircuits = {
-  paymob: getCircuitBreaker('paymob', {
-    failureThreshold: 3,
-    resetTimeout: 60000, // 1 minute
-    halfOpenMaxSuccesses: 2,
-  }),
-  
-  linkedin: getCircuitBreaker('linkedin', {
-    failureThreshold: 5,
-    resetTimeout: 120000, // 2 minutes
-    halfOpenMaxSuccesses: 3,
-  }),
-  
   email: getCircuitBreaker('email', {
     failureThreshold: 5,
     resetTimeout: 30000, // 30 seconds

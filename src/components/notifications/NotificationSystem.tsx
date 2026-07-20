@@ -105,10 +105,10 @@ const mockNotifications: Notification[] = [
     id: "notif-8",
     type: "system_announcement",
     title: "تحديث جديد في المنصة",
-    body: "أضفنا ميزة البحث عبر LinkedIn! جربها الآن في صفحة البحث.",
+    body: "أضفنا ميزة جديدة! جربها الآن.",
     isRead: true,
     createdAt: new Date(Date.now() - 72 * 3600000).toISOString(),
-    link: "/#linkedin-search",
+    link: "/",
     priority: "low",
   },
 ];
