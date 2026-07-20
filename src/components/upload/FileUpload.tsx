@@ -17,7 +17,6 @@ import {
   CheckCircle2,
   AlertCircle,
   Download,
-  Trash2,
   Eye,
   Plus,
 } from "lucide-react";
@@ -51,7 +50,7 @@ interface FileUploadProps {
   maxSize?: number; // in bytes
   acceptedTypes?: string[];
   onFilesChange?: (files: UploadedFile[]) => void;
-  context?: 'consultation' | 'profile' | 'application' | 'general';
+  context?: 'profile' | 'application' | 'general';
   showPreview?: boolean;
 }
 
@@ -340,11 +339,6 @@ export function FileUpload({
         </div>
       )}
 
-      {context === 'consultation' && (
-        <p className="text-xs text-muted-foreground bg-blue-50 p-3 rounded-lg">
-          💡 يمكنك رفع المستندات المتعلقة بقضيتك لمساعدة المحامي على فهمها بشكل أفضل.
-        </p>
-      )}
     </div>
   );
 }

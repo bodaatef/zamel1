@@ -11,20 +11,11 @@ const footerLinks = {
   للمحامين: [
     { name: "إنشاء حساب", href: "/auth/register?role=lawyer" },
     { name: "تصفح الفرص", href: "/opportunities" },
-    { name: "دليل المحامي", href: "/lawyer-guide" },
-    { name: "التحقق من الحساب", href: "/verification" },
   ],
   للمكاتب: [
     { name: "إنشاء حساب", href: "/auth/register?type=office" },
-    { name: "نشر فرصة", href: "/dashboard/office/opportunities/new" },
     { name: "البحث عن مرشحين", href: "/dashboard/office/candidates" },
     { name: "خطط الاشتراك", href: "/pricing#plans" },
-  ],
-  قانوني: [
-    { name: "سياسة الخصوصية", href: "/privacy" },
-    { name: "شروط الاستخدام", href: "/terms" },
-    { name: "سياسة حماية البيانات", href: "/data-protection" },
-    { name: "حقوق النشر", href: "/copyright" },
   ],
 };
 
@@ -32,7 +23,7 @@ export function Footer() {
   return (
     <footer className="bg-zameel-navy text-zameel-sand mt-auto">
       <div className="container mx-auto px-4 py-12">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
           {/* Brand */}
           <div className="lg:col-span-1">
             <Link href="/" className="flex items-center gap-2 mb-4">
