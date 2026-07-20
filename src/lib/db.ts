@@ -132,8 +132,9 @@ export async function withRetry<T>(
   throw lastError
 }
 
-// ==================== GRACEFUL SHUTDOWN =================/**
+// ==================== GRACEFUL SHUTDOWN ====================
 
+/**
  * Close database connections gracefully
  * إغلاق اتصالات قاعدة البيانات بأمان
  */
