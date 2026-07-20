@@ -308,6 +308,7 @@ model LawyerProfile {
   officeMemberships   OfficeMember[]
   applications        Application[]
   savedOpportunities  SavedOpportunity[]
+  savedCandidates     SavedCandidate[]
   practiceAreas       LawyerPracticeArea[]
   skills              LawyerSkill[]
   languages           LawyerLanguage[]
@@ -522,6 +523,7 @@ model PracticeArea {
   lawyerProfiles      LawyerPracticeArea[]
   offices             OfficePracticeArea[]
   opportunities       OpportunityPracticeArea[]
+  skills              Skill[]
 
   createdAt           DateTime          @default(now())
   updatedAt           DateTime          @updatedAt
@@ -592,6 +594,7 @@ model City {
   lawyers             LawyerProfile[]
   offices             Office[]
   branches            OfficeBranch[]
+  opportunities       Opportunity[]
 
   createdAt           DateTime          @default(now())
   updatedAt           DateTime          @updatedAt
@@ -812,6 +815,8 @@ model Application {
   opportunity         Opportunity       @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
   lawyerProfileId     String
   lawyerProfile       LawyerProfile     @relation(fields: [lawyerProfileId], references: [id], onDelete: Cascade)
+  userId              String?
+  user                User?             @relation(fields: [userId], references: [id])
 
   status              ApplicationStatus @default(SUBMITTED)
   
@@ -872,6 +877,8 @@ model SavedOpportunity {
   opportunity         Opportunity       @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
   lawyerProfileId     String
   lawyerProfile       LawyerProfile     @relation(fields: [lawyerProfileId], references: [id], onDelete: Cascade)
+  userId              String?
+  user                User?             @relation(fields: [userId], references: [id])
 
   createdAt           DateTime          @default(now())
 
@@ -886,6 +893,7 @@ model SavedCandidate {
   lawyerProfileId     String
   lawyerProfile       LawyerProfile     @relation(fields: [lawyerProfileId], references: [id], onDelete: Cascade)
   savedByUserId       String
+  user                User              @relation(fields: [savedByUserId], references: [id])
 
   note                String?
 
@@ -1105,6 +1113,7 @@ model Report {
 model AuditLog {
   id                  String            @id @default(cuid())
   userId              String?
+  user                User?             @relation(fields: [userId], references: [id])
   officeId            String?
   
   action              String
@@ -1131,6 +1140,7 @@ model AuditLog {
 model SecurityEvent {
   id                  String            @id @default(cuid())
   userId              String?
+  user                User?             @relation(fields: [userId], references: [id])
   officeId            String?
   
   event               String            // LOGIN_SUCCESS, LOGIN_FAILED, PASSWORD_CHANGED, etc.
@@ -1156,6 +1166,7 @@ model VerificationDocument {
   
   userId              String?
   officeVerificationId String?
+  officeVerification  OfficeVerification? @relation(fields: [officeVerificationId], references: [id])
   
   type                String            // ID_CARD, BAR_CARD, COMMERCIAL_REGISTER, TAX_CARD, etc.
   fileUrl             String
@@ -1286,6 +1297,7 @@ model WaitlistEntry {
 model ConsentRecord {
   id                  String            @id @default(cuid())
   userId              String
+  user                User              @relation(fields: [userId], references: [id])
   
   consentType         String            // TERMS, PRIVACY, MARKETING, DATA_PROCESSING
   consented           Boolean
