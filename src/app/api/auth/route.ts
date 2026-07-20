@@ -201,7 +201,7 @@ export async function GET(request: NextRequest) {
         email: true,
         name: true,
         role: true,
-        avatar: true,
+        avatarUrl: true,
         status: true,
         emailVerified: true,
         createdAt: true,

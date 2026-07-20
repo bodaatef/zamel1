@@ -15,17 +15,31 @@ export default function LoginPage() {
   const [rememberMe, setRememberMe] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
+  const [error, setError] = useState("");
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email || !password) return;
 
     setIsLoading(true);
-    // Simulate API call
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-    setIsLoading(false);
-    
-    // Redirect would happen here
-    window.location.href = "/dashboard/lawyer";
+    setError("");
+    try {
+      const res = await fetch("/api/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password, rememberMe }),
+      });
+      const data = await res.json();
+      if (!data.success) {
+        setError(data.error || "خطأ في تسجيل الدخول");
+        return;
+      }
+      window.location.href = "/dashboard/lawyer";
+    } catch {
+      setError("حدث خطأ في الاتصال بالخادم");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -48,6 +62,11 @@ export default function LoginPage() {
             <CardDescription>سجّل دخولك للوصول إلى حسابك</CardDescription>
           </CardHeader>
           <CardContent>
+            {error && (
+              <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm text-center">
+                {error}
+              </div>
+            )}
             <form onSubmit={handleSubmit} className="space-y-5">
               {/* Email */}
               <div className="space-y-2">
