@@ -5,7 +5,7 @@
 
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -18,11 +18,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import {
   Bell,
-  Check,
   CheckCheck,
   User,
   Briefcase,
-  MessageSquare,
   Star,
   AlertCircle,
   Calendar,
@@ -37,8 +35,7 @@ export interface Notification {
   id: string;
   type: 'application_update' | 'new_opportunity' | 'contact_request' | 
         'system_announcement' | 'verification_status' | 'subscription_update' |
-        'payment_received' | 'report_action' | 'consultation_message' | 
-        'review_received' | 'reminder';
+        'report_action' | 'reminder';
   title: string;
   body: string;
   isRead: boolean;
@@ -62,17 +59,6 @@ const mockNotifications: Notification[] = [
     priority: "high",
   },
   {
-    id: "notif-2",
-    type: "consultation_message",
-    title: "رسالة جديدة من المحامي أحمد",
-    body: "أحمد محمود: مرحباً، لقد راجعت ملفك وأستعد لمناقشة التفاصيل",
-    isRead: false,
-    createdAt: new Date(Date.now() - 15 * 60000).toISOString(),
-    link: "/dashboard/consultations/1",
-    actionText: "الرد على الرسالة",
-    priority: "medium",
-  },
-  {
     id: "notif-3",
     type: "new_opportunity",
     title: "فرصة جديدة مطابقة لملفك",
@@ -82,17 +68,6 @@ const mockNotifications: Notification[] = [
     link: "/opportunities/123",
     actionText: "تقدم الآن",
     priority: "high",
-  },
-  {
-    id: "notif-4",
-    type: "payment_received",
-    title: "تم استلام دفعة جديدة",
-    body: "تم استلام مبلغ 250 ج.م من استشارة مع عميل جديد",
-    isRead: true,
-    createdAt: new Date(Date.now() - 2 * 3600000).toISOString(),
-    link: "/dashboard/payments",
-    actionText: "عرض التفاصيل",
-    priority: "medium",
   },
   {
     id: "notif-5",
@@ -145,10 +120,7 @@ const notificationIcons: Record<Notification['type'], React.ReactNode> = {
   system_announcement: <AlertCircle className="h-4 w-4 text-purple-500" />,
   verification_status: <Shield className="h-4 w-4 text-emerald-500" />,
   subscription_update: <CreditCard className="h-4 w-4 text-orange-500" />,
-  payment_received: <CreditCard className="h-4 w-4 text-green-500" />,
   report_action: <AlertCircle className="h-4 w-4 text-red-500" />,
-  consultation_message: <MessageSquare className="h-4 w-4 text-blue-500" />,
-  review_received: <Star className="h-4 w-4 text-amber-500" />,
   reminder: <Calendar className="h-4 w-4 text-gray-500" />,
 };
 

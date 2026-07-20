@@ -8,14 +8,9 @@ import { Badge } from "@/components/ui/badge";
 import {
   Menu,
   Scale,
-  ChevronDown,
   User,
   Building2,
-  Bell,
-  Video,
 } from "lucide-react";
-import { NotificationBell } from "@/components/notifications/NotificationSystem";
-import { ChatSystem } from "@/components/chat/ChatSystem";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
 const navigation = [
@@ -29,12 +24,6 @@ const navigation = [
     badge: "15+ فرصة",
   },
   {
-    name: "استشارات قانونية",
-    href: "/consultations",
-    badge: "مباشر",
-    icon: Video,
-  },
-  {
     name: "للمحامين",
     href: "/for-lawyers",
   },
@@ -43,8 +32,16 @@ const navigation = [
     href: "/for-offices",
   },
   {
-    name: "كيف يعمل",
-    href: "/how-it-works",
+    name: "الأسئلة الشائعة",
+    href: "/faq",
+  },
+  {
+    name: "الأسعار",
+    href: "/pricing",
+  },
+  {
+    name: "عن زميل",
+    href: "/about",
   },
 ];
 
@@ -93,9 +90,6 @@ export function Header() {
           <div className="hidden lg:flex items-center gap-3">
             {/* Theme Toggle */}
             <ThemeToggle />
-            
-            {/* Notifications */}
-            <NotificationBell />
             
             {/* Auth Buttons */}
             <Link href="/auth/login">
@@ -178,9 +172,6 @@ export function Header() {
         </div>
       </div>
     </header>
-
-    {/* Chat System (Floating) */}
-    <ChatSystem />
     </>
   );
 }
