@@ -37,8 +37,7 @@ export type LogCategory =
   | 'user'           // User management
   | 'opportunity'    // Opportunities CRUD
   | 'application'    // Applications
-  | 'consultation'   // Consultations
-  | 'payment'        // Payments & transactions
+  | 'contact'        // Contact requests
   | 'admin'          // Admin actions
   | 'security'       // Security events
   | 'system';        // System events
@@ -98,22 +97,10 @@ export const AUDIT_ACTIONS = {
   APPLICATION_HIRED: 'application.hired',
   APPLICATION_REJECTED: 'application.rejected',
   
-  // Consultations
-  CONSULTATION_CREATED: 'consultation.created',
-  CONSULTATION_ACCEPTED: 'consultation.accepted',
-  CONSULTATION_STARTED: 'consultation.started',
-  CONSULTATION_COMPLETED: 'consultation.completed',
-  CONSULTATION_CANCELLED: 'consultation.cancelled',
-  CONSULTATION_REFUNDED: 'consultation.refunded',
-  CONSULTATION_MESSAGE_SENT: 'consultation.message_sent',
-  
-  // Payments
-  PAYMENT_INITIATED: 'payment.initiated',
-  PAYMENT_COMPLETED: 'payment.completed',
-  PAYMENT_FAILED: 'payment.failed',
-  PAYMENT_REFUNDED: 'payment.refunded',
-  PAYOUT_REQUESTED: 'payout.requested',
-  PAYOUT_PROCESSED: 'payout.processed',
+  // Contact Requests
+  CONTACT_REQUEST_CREATED: 'contact_request.created',
+  CONTACT_REQUEST_ACCEPTED: 'contact_request.accepted',
+  CONTACT_REQUEST_DECLINED: 'contact_request.declined',
   
   // Admin Actions
   ADMIN_USER_BANNED: 'admin.user_banned',
@@ -176,22 +163,10 @@ const ACTION_CATEGORIES: Record<string, LogCategory> = {
   [AUDIT_ACTIONS.APPLICATION_HIRED]: 'application',
   [AUDIT_ACTIONS.APPLICATION_REJECTED]: 'application',
   
-  // Consultation
-  [AUDIT_ACTIONS.CONSULTATION_CREATED]: 'consultation',
-  [AUDIT_ACTIONS.CONSULTATION_ACCEPTED]: 'consultation',
-  [AUDIT_ACTIONS.CONSULTATION_STARTED]: 'consultation',
-  [AUDIT_ACTIONS.CONSULTATION_COMPLETED]: 'consultation',
-  [AUDIT_ACTIONS.CONSULTATION_CANCELLED]: 'consultation',
-  [AUDIT_ACTIONS.CONSULTATION_REFUNDED]: 'consultation',
-  [AUDIT_ACTIONS.CONSULTATION_MESSAGE_SENT]: 'consultation',
-  
-  // Payment
-  [AUDIT_ACTIONS.PAYMENT_INITIATED]: 'payment',
-  [AUDIT_ACTIONS.PAYMENT_COMPLETED]: 'payment',
-  [AUDIT_ACTIONS.PAYMENT_FAILED]: 'payment',
-  [AUDIT_ACTIONS.PAYMENT_REFUNDED]: 'payment',
-  [AUDIT_ACTIONS.PAYOUT_REQUESTED]: 'payment',
-  [AUDIT_ACTIONS.PAYOUT_PROCESSED]: 'payment',
+  // Contact
+  [AUDIT_ACTIONS.CONTACT_REQUEST_CREATED]: 'contact',
+  [AUDIT_ACTIONS.CONTACT_REQUEST_ACCEPTED]: 'contact',
+  [AUDIT_ACTIONS.CONTACT_REQUEST_DECLINED]: 'contact',
   
   // Admin
   [AUDIT_ACTIONS.ADMIN_USER_BANNED]: 'admin',
@@ -528,15 +503,10 @@ export function getActionName(action: string): string {
     'application.withdrawn': 'سحب طلب',
     'application.hired': 'توظيف مرشح',
     
-    // Consultation
-    'consultation.created': 'إنشاء استشارة',
-    'consultation.accepted': 'قبول استشارة',
-    'consultation.completed': 'إكمال استشارة',
-    'consultation.cancelled': 'إلغاء استشارة',
-    
-    // Payment
-    'payment.completed': 'اكتمال دفع',
-    'payment.failed': 'فشل الدفع',
+    // Contact Request
+    'contact_request.created': 'إنشاء طلب تواصل',
+    'contact_request.accepted': 'قبول طلب تواصل',
+    'contact_request.declined': 'رفض طلب تواصل',
     
     // Security
     'security.suspicious_login': 'محاولة دخول مشبوهة',
@@ -560,8 +530,7 @@ export function getCategoryName(category: LogCategory): string {
     user: 'المستخدمين',
     opportunity: 'فرص العمل',
     application: 'الطلبات',
-    consultation: 'الاستشارات',
-    payment: 'المدفوعات',
+    contact: 'طلبات التواصل',
     admin: 'إدارة النظام',
     security: 'الأمان',
     system: 'النظام',

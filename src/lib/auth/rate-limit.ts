@@ -102,12 +102,12 @@ export function checkLoginRateLimit(identifier: string): RateLimitResult {
 }
 
 /**
- * Specific rate limiter for consultation bookings
+ * Specific rate limiter for application submissions
  */
-export function checkConsultationRateLimit(identifier: string): RateLimitResult {
-  return checkRateLimit(`consultation:${identifier}`, {
+export function checkApplicationRateLimit(identifier: string): RateLimitResult {
+  return checkRateLimit(`application:${identifier}`, {
     windowMs: 60 * 60 * 1000, // 1 hour
-    maxRequests: 10, // 10 bookings per hour
+    maxRequests: 20, // 20 submissions per hour
   });
 }
 
