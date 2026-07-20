@@ -61,3 +61,4 @@ scripts/*-results.json
 
 # Uploads
 /upload/
+.vercel
