@@ -1,17 +1,15 @@
-/**
- * POST /api/auth/register — Register a new user
- *
- * Accepts: name, email, password, role (LAW_STUDENT | LAW_GRADUATE | TRAINEE_LAWYER | REGISTERED_LAWYER)
- * Creates user with PENDING_VERIFICATION status
- */
-
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { hashPassword } from '@/lib/auth/password';
-import { sanitizeInput, validateEmail, validatePassword, generateSecureToken } from '@/lib/auth/security';
+import { sanitizeInput, validateEmail, validatePassword } from '@/lib/auth/security';
 import { generateTokenPair } from '@/lib/auth/jwt';
 
-const ALLOWED_REGISTRATION_ROLES = ['LAW_STUDENT', 'LAW_GRADUATE', 'TRAINEE_LAWYER', 'REGISTERED_LAWYER'];
+const STATUS_MAP: Record<string, string> = {
+  student: 'LAW_STUDENT',
+  graduate: 'LAW_GRADUATE',
+  trainee: 'TRAINEE_LAWYER',
+  registered: 'REGISTERED_LAWYER',
+};
 
 function jsonErr(error: string, status: number) {
   return NextResponse.json({ success: false, error }, { status });
@@ -20,16 +18,14 @@ function jsonErr(error: string, status: number) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { name, email, password, role } = body;
+    const { name, email, password, userType, lawyerStatus } = body;
 
-    // Validate required fields
     if (!name || !email || !password) {
       return jsonErr('الاسم والبريد الإلكتروني وكلمة المرور مطلوبة', 400);
     }
 
     const cleanName = sanitizeInput(String(name).trim());
     const cleanEmail = sanitizeInput(String(email).trim().toLowerCase());
-    const requestedRole = role && ALLOWED_REGISTRATION_ROLES.includes(role) ? role : 'LAW_STUDENT';
 
     if (!validateEmail(cleanEmail)) {
       return jsonErr('صيغة البريد الإلكتروني غير صحيحة', 400);
@@ -44,13 +40,15 @@ export async function POST(request: NextRequest) {
       return jsonErr(pwValidation.errors[0], 400);
     }
 
-    // Check for existing email
     const existing = await db.user.findUnique({ where: { email: cleanEmail }, select: { id: true } });
     if (existing) {
       return jsonErr('البريد الإلكتروني مستخدم بالفعل', 409);
     }
 
-    // Hash password and create user
+    const role = userType === 'office'
+      ? 'OFFICE_OWNER'
+      : (STATUS_MAP[lawyerStatus] || 'LAW_STUDENT');
+
     const passwordHash = await hashPassword(String(password));
 
     const user = await db.user.create({
@@ -58,7 +56,7 @@ export async function POST(request: NextRequest) {
         name: cleanName,
         email: cleanEmail,
         passwordHash,
-        role: requestedRole,
+        role: role as never,
         status: 'ACTIVE',
         emailVerified: false,
       },
@@ -72,7 +70,6 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    // Generate tokens (user is auto-logged in after registration)
     const tokens = generateTokenPair(user.id, user.email, user.role);
 
     const response = NextResponse.json({
