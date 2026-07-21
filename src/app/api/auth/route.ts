@@ -1,57 +1,49 @@
-/**
- * POST /api/auth/login — Email + password login
- * GET  /api/auth       — Get current user from access token
- * DELETE /api/auth     — Logout (clear cookies)
- */
-
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { verifyPassword } from '@/lib/auth/password';
+import { getRequestContext } from '@/lib/auth/context';
+import { hashPassword, passwordByteLength, verifyPassword } from '@/lib/auth/password';
 import {
-  generateTokenPair,
-  verifyJWT,
-  extractToken,
-  clearAuthCookies,
   ACCESS_COOKIE,
   REFRESH_COOKIE,
-  refreshTokens,
+  REMEMBERED_REFRESH_TOKEN_TTL,
+  REFRESH_TOKEN_TTL,
+  clearAuthCookies,
+  extractRefreshToken,
+  extractToken,
+  generateTokenPair,
+  hashToken,
 } from '@/lib/auth/jwt';
-import { sanitizeInput, validateEmail, getClientIP } from '@/lib/auth/security';
+import { getClientIP, validateEmail } from '@/lib/auth/security';
+import { isOfficeRole } from '@/lib/auth/security';
+import {
+  checkLoginRateLimit,
+  clearLoginRateLimit,
+  getRateLimitHeaders,
+} from '@/lib/auth/rate-limit';
 
-// ==================== HELPERS ====================
+const DUMMY_HASH = hashPassword('DummyPassword!123');
 
-function jsonOk(data: Record<string, unknown>, status = 200) {
-  const res = NextResponse.json({ success: true, ...data }, { status });
-  res.headers.set('X-Content-Type-Options', 'nosniff');
-  return res;
+function jsonErr(error: string, status: number, headers?: Record<string, string>) {
+  return NextResponse.json({ success: false, error }, { status, headers });
 }
-
-function jsonErr(error: string, status: number) {
-  const res = NextResponse.json({ success: false, error }, { status });
-  res.headers.set('X-Content-Type-Options', 'nosniff');
-  return res;
-}
-
-// ==================== POST (Login) ====================
 
 export async function POST(request: NextRequest) {
   try {
-    const { email, password, rememberMe = false } = await request.json();
-
-    if (!email || !password) {
+    const body: unknown = await request.json();
+    if (!body || typeof body !== 'object') return jsonErr('بيانات الطلب غير صحيحة', 400);
+    const { email, password, rememberMe = false } = body as Record<string, unknown>;
+    if (typeof email !== 'string' || typeof password !== 'string') {
       return jsonErr('البريد الإلكتروني وكلمة المرور مطلوبان', 400);
     }
-
-    const cleanEmail = sanitizeInput(email.trim().toLowerCase());
-    if (!validateEmail(cleanEmail)) {
-      return jsonErr('صيغة البريد الإلكتروني غير صحيحة', 400);
+    const cleanEmail = email.trim().toLowerCase();
+    if (!validateEmail(cleanEmail) || password.length < 8 || passwordByteLength(password) > 72) {
+      return jsonErr('البريد الإلكتروني أو كلمة المرور غير صحيحة', 400);
     }
 
-    if (typeof password !== 'string' || password.length < 8 || password.length > 128) {
-      return jsonErr('كلمة المرور غير صحيحة', 400);
-    }
+    const limiterKey = `${getClientIP(request)}:${cleanEmail}`;
+    const limit = checkLoginRateLimit(limiterKey);
+    if (!limit.allowed) return jsonErr('محاولات كثيرة. حاول لاحقاً.', 429, getRateLimitHeaders(limit));
 
-    // Look up user
     const user = await db.user.findUnique({
       where: { email: cleanEmail },
       select: {
@@ -60,86 +52,78 @@ export async function POST(request: NextRequest) {
         name: true,
         passwordHash: true,
         role: true,
+        status: true,
         isActive: true,
+        deletedAt: true,
         emailVerified: true,
         failedLoginAttempts: true,
         lockedUntil: true,
       },
     });
 
-    if (!user || !user.passwordHash) {
-      // Constant-time: hash a dummy password to prevent timing attacks
-      await verifyPassword('dummy_password_to_prevent_timing_leak', '$2a$12$xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
+    if (!user) {
+      await verifyPassword(password, await DUMMY_HASH);
       return jsonErr('البريد الإلكتروني أو كلمة المرور غير صحيحة', 401);
     }
-
-    // Account lockout check
     if (user.lockedUntil && user.lockedUntil.getTime() > Date.now()) {
-      const remaining = Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60000);
-      return jsonErr(`الحساب مقفل مؤقتاً. يرجى المحاولة بعد ${remaining} دقيقة.`, 423);
+      return jsonErr('الحساب مقفل مؤقتاً. حاول لاحقاً.', 423);
+    }
+    if (!user.isActive || user.status !== 'ACTIVE' || user.deletedAt) {
+      return jsonErr('الحساب غير نشط. تواصل مع الدعم.', 403);
     }
 
-    if (!user.isActive) {
-      return jsonErr('الحساب غير نشط. يرجى التواصل مع الدعم الفني.', 403);
-    }
-
-    // Password check
     const valid = await verifyPassword(password, user.passwordHash);
-
     if (!valid) {
-      const attempts = (user.failedLoginAttempts ?? 0) + 1;
-      const shouldLock = attempts >= 5;
-
+      const attempts = user.failedLoginAttempts + 1;
       await db.user.update({
         where: { id: user.id },
         data: {
           failedLoginAttempts: attempts,
-          ...(shouldLock ? { lockedUntil: new Date(Date.now() + 15 * 60 * 1000) } : {}),
+          lockedUntil: attempts >= 5 ? new Date(Date.now() + 15 * 60 * 1000) : null,
         },
       });
-
-      if (shouldLock) {
-        return jsonErr('تم قفل الحساب بسبب محاولات فاشلة متعددة.', 423);
-      }
-
       return jsonErr('البريد الإلكتروني أو كلمة المرور غير صحيحة', 401);
     }
 
-    // Get first office membership for office context (if any)
-    const membership = await db.officeMember.findFirst({
-      where: { userId: user.id },
-      select: { officeId: true },
-    });
+    const membership = isOfficeRole(user.role)
+      ? await db.officeMember.findFirst({
+          where: {
+            userId: user.id,
+            status: 'ACTIVE',
+            office: { isActive: true, deletedAt: null },
+          },
+          orderBy: { createdAt: 'asc' },
+          select: { officeId: true, role: true },
+        })
+      : null;
+    const refreshTtl = rememberMe === true ? REMEMBERED_REFRESH_TOKEN_TTL : REFRESH_TOKEN_TTL;
+    const effectiveRole = membership?.role ?? user.role;
+    const tokens = generateTokenPair(user.id, user.email, effectiveRole, membership?.officeId, refreshTtl);
+    const now = Date.now();
 
-    // Successful login
-    await db.user.update({
-      where: { id: user.id },
-      data: {
-        failedLoginAttempts: 0,
-        lockedUntil: null,
-        lastLoginAt: new Date(),
-        lastLoginIp: getClientIP(request),
-      },
-    });
-
-    // Create session record
-    const sessionId = crypto.randomUUID();
-    await db.session.create({
-      data: {
-        userId: user.id,
-        token: '', // access token stored in cookie, session row for tracking
-        ipAddress: getClientIP(request),
-        userAgent: request.headers.get('user-agent')?.slice(0, 500) ?? null,
-        expiresAt: new Date(Date.now() + (rememberMe ? 30 : 7) * 24 * 60 * 60 * 1000),
-      },
-    });
-
-    const tokens = generateTokenPair(
-      user.id,
-      user.email,
-      user.role,
-      membership?.officeId,
-    );
+    await db.$transaction([
+      db.user.update({
+        where: { id: user.id },
+        data: {
+          failedLoginAttempts: 0,
+          lockedUntil: null,
+          lastLoginAt: new Date(now),
+          lastLoginIp: getClientIP(request),
+        },
+      }),
+      db.session.create({
+        data: {
+          userId: user.id,
+          token: hashToken(tokens.accessToken),
+          refreshToken: hashToken(tokens.refreshToken),
+          ipAddress: getClientIP(request),
+          userAgent: request.headers.get('user-agent')?.slice(0, 500) ?? null,
+          expiresAt: new Date(now + tokens.expiresIn * 1000),
+          refreshExpiresAt: new Date(now + tokens.refreshExpiresIn * 1000),
+        },
+      }),
+    ]);
+    clearLoginRateLimit(limiterKey);
 
     const response = NextResponse.json({
       success: true,
@@ -148,35 +132,21 @@ export async function POST(request: NextRequest) {
           id: user.id,
           email: user.email,
           name: user.name,
-          role: user.role,
+          role: effectiveRole,
+          baseRole: user.role,
           emailVerified: user.emailVerified,
         },
-        accessToken: tokens.accessToken,
+        officeId: membership?.officeId ?? null,
         expiresIn: tokens.expiresIn,
       },
     });
-
-    // Set cookies
-    const isProd = process.env.NODE_ENV === 'production';
-    const cookieFlags = `${isProd ? 'Secure; ' : ''}SameSite=Lax; HttpOnly; Path=/`;
-
+    const secure = process.env.NODE_ENV === 'production';
     response.cookies.set(ACCESS_COOKIE, tokens.accessToken, {
-      httpOnly: true,
-      secure: isProd,
-      sameSite: 'lax',
-      path: '/',
-      maxAge: tokens.expiresIn,
+      httpOnly: true, secure, sameSite: 'lax', path: '/', maxAge: tokens.expiresIn,
     });
-
     response.cookies.set(REFRESH_COOKIE, tokens.refreshToken, {
-      httpOnly: true,
-      secure: isProd,
-      sameSite: 'lax',
-      path: '/',
-      maxAge: rememberMe ? 30 * 24 * 60 * 60 : 7 * 24 * 60 * 60,
+      httpOnly: true, secure, sameSite: 'lax', path: '/', maxAge: tokens.refreshExpiresIn,
     });
-
-    response.headers.set('X-Content-Type-Options', 'nosniff');
     return response;
   } catch (error) {
     console.error('[AUTH] Login error:', error);
@@ -184,52 +154,37 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// ==================== GET (Current User) ====================
-
 export async function GET(request: NextRequest) {
   try {
-    const token = extractToken(request);
-    if (!token) return jsonErr('غير مصدق', 401);
-
-    const payload = verifyJWT(token);
-    if (!payload) return jsonErr('انتهت صلاحية الجلسة', 401);
-
+    const ctx = await getRequestContext(request);
+    if (!ctx) return jsonErr('انتهت صلاحية الجلسة', 401);
     const user = await db.user.findUnique({
-      where: { id: payload.sub },
-      select: {
-        id: true,
-        email: true,
-        name: true,
-        role: true,
-        avatar: true,
-        status: true,
-        emailVerified: true,
-        createdAt: true,
-      },
+      where: { id: ctx.userId },
+      select: { id: true, email: true, name: true, role: true, avatarUrl: true, status: true, emailVerified: true, createdAt: true, officeMemberships: { where: { status: 'ACTIVE', office: { isActive: true, deletedAt: null } }, select: { officeId: true, role: true, office: { select: { name: true } } } } },
     });
-
-    if (!user) return jsonErr('المستخدم غير موجود', 404);
-
-    return jsonOk({ data: { user, officeId: payload.officeId ?? null } });
+    return user
+      ? NextResponse.json({ success: true, data: { user: { ...user, officeMemberships: undefined, baseRole: user.role, role: ctx.role }, officeId: ctx.officeId, officeContexts: user.officeMemberships } })
+      : jsonErr('المستخدم غير موجود', 404);
   } catch (error) {
-    console.error('[AUTH] Get user error:', error);
+    console.error('[AUTH] Current user error:', error);
     return jsonErr('حدث خطأ في الخادم', 500);
   }
 }
 
-// ==================== DELETE (Logout) ====================
-
 export async function DELETE(request: NextRequest) {
+  const access = extractToken(request);
+  const refresh = extractRefreshToken(request);
+  const hashes = [access, refresh].filter((value): value is string => Boolean(value)).map(hashToken);
+  if (hashes.length) {
+    await db.session.updateMany({
+      where: {
+        isActive: true,
+        OR: [{ token: { in: hashes } }, { refreshToken: { in: hashes } }],
+      },
+      data: { isActive: false, revokedAt: new Date(), revokeReason: 'logout' },
+    }).catch(() => undefined);
+  }
   const response = NextResponse.json({ success: true, message: 'تم تسجيل الخروج' });
-
-  const isProd = process.env.NODE_ENV === 'production';
-  response.cookies.set(ACCESS_COOKIE, '', {
-    httpOnly: true, secure: isProd, sameSite: 'lax', path: '/', maxAge: 0,
-  });
-  response.cookies.set(REFRESH_COOKIE, '', {
-    httpOnly: true, secure: isProd, sameSite: 'lax', path: '/', maxAge: 0,
-  });
-
-  response.headers.set('X-Content-Type-Options', 'nosniff');
+  for (const value of clearAuthCookies()) response.headers.append('Set-Cookie', value);
   return response;
 }

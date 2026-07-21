@@ -327,7 +327,7 @@ export default function PricingPage() {
                         { feature: "قاعدة بيانات المحامين", free: "✕", basic: "✕", pro: "✓", enterprise: "✓" },
                         { feature: "تحليلات متقدمة", free: "✕", basic: "✕", pro: "✓", enterprise: "✓✓" },
                         { feature: "دعم أولوية", free: "✕", basic: "✕", pro: "✓", enterprise: "✓✓" },
-                        { feature: "مدير حساب", free: "✕", basic: "✕", basic: "✕", enterprise: "✓" },
+                        { feature: "مدير حساب", free: "✕", basic: "✕", pro: "✕", enterprise: "✓" },
                         { feature: "API للتكامل", free: "✕", basic: "✕", pro: "✕", enterprise: "✓" },
                       ].map((row) => (
                         <tr key={row.feature}>
