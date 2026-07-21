@@ -1,0 +1,2 @@
+import { DashboardPageFrame } from '@/components/dashboard/page-frame';
+export default function VerificationAdminPage() { return <DashboardPageFrame type="admin" title="طلبات التوثيق"><section className="rounded-2xl border bg-card p-6"><h2 className="font-black">المراجعة متوقفة لحين تفعيل التخزين الخاص</h2><p className="mt-3 max-w-2xl text-sm leading-7 text-muted-foreground">لا توجد واجهة مراجعة وهمية. يجب أولاً إعداد تخزين خاص للمستندات وروابط وصول مؤقتة وسجل تنزيلات، ثم تفعيل دورة الاعتماد والرفض.</p></section></DashboardPageFrame>; }

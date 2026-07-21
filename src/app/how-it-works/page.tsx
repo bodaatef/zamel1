@@ -223,7 +223,7 @@ export default function HowItWorksPage() {
               <h2 className="text-3xl font-bold text-zameel-navy mb-4">
                 أمان وخصوصية
               </h2>
-              <p class="text-muted-foreground max-w-2xl mx-auto">
+              <p className="text-muted-foreground max-w-2xl mx-auto">
                 نولي أهمية قصوى لحماية بيانات مستخدمينا وضمان تجربة آمنة للجميع
               </p>
             </div>

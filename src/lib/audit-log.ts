@@ -97,10 +97,27 @@ export const AUDIT_ACTIONS = {
   APPLICATION_HIRED: 'application.hired',
   APPLICATION_REJECTED: 'application.rejected',
   
+  // Consultations
+  CONSULTATION_CREATED: 'consultation.created',
+  CONSULTATION_ACCEPTED: 'consultation.accepted',
+  CONSULTATION_STARTED: 'consultation.started',
+  CONSULTATION_COMPLETED: 'consultation.completed',
+  CONSULTATION_MESSAGE_SENT: 'consultation.message_sent',
+  CONSULTATION_CANCELLED: 'consultation.cancelled',
+  CONSULTATION_REFUNDED: 'consultation.refunded',
+  
   // Contact Requests
   CONTACT_REQUEST_CREATED: 'contact_request.created',
   CONTACT_REQUEST_ACCEPTED: 'contact_request.accepted',
   CONTACT_REQUEST_DECLINED: 'contact_request.declined',
+  
+  // Payments
+  PAYMENT_INITIATED: 'payment.initiated',
+  PAYMENT_COMPLETED: 'payment.completed',
+  PAYMENT_FAILED: 'payment.failed',
+  PAYMENT_REFUNDED: 'payment.refunded',
+  PAYOUT_REQUESTED: 'payout.requested',
+  PAYOUT_PROCESSED: 'payout.processed',
   
   // Admin Actions
   ADMIN_USER_BANNED: 'admin.user_banned',
@@ -314,7 +331,7 @@ class AuditLogger {
       oldValue: options.oldValue,
       newValue: options.newValue,
       ipAddress: options.request?.headers.get('x-forwarded-for')?.split(',')[0],
-      userAgent: options.request?.headers.get('user-agent'),
+      userAgent: options.request?.headers.get('user-agent') ?? undefined,
       method: options.request?.method,
       endpoint: options.request?.nextUrl?.pathname,
       metadata: options.metadata,
@@ -353,13 +370,15 @@ class AuditLogger {
         );
       }
       if (filter.startDate) {
+        const startDate = filter.startDate;
         filteredLogs = filteredLogs.filter(l => 
-          new Date(l.createdAt) >= filter.startDate
+          new Date(l.createdAt) >= startDate
         );
       }
       if (filter.endDate) {
+        const endDate = filter.endDate;
         filteredLogs = filteredLogs.filter(l => 
-          new Date(l.createdAt) <= filter.endDate
+          new Date(l.createdAt) <= endDate
         );
       }
       if (filter.ipAddress) {
