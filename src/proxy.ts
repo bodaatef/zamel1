@@ -105,7 +105,12 @@ export function proxy(request: NextRequest) {
     return withSecurityHeaders(NextResponse.redirect(loginUrl));
   }
 
-  return withSecurityHeaders(downstream(request));
+  const response = downstream(request);
+  response.headers.set('x-user-id', payload.sub);
+  response.headers.set('x-user-email', payload.email);
+  response.headers.set('x-user-role', payload.role);
+  if (payload.officeId) response.headers.set('x-office-id', payload.officeId);
+  return withSecurityHeaders(response);
 }
 
 export const config = {

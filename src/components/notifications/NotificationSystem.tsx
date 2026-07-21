@@ -94,7 +94,7 @@ const mockNotifications: Notification[] = [
     id: "notif-7",
     type: "subscription_update",
     title: "تجديد الاشتراك",
-    value: "اشتراكك Pro سينته خلال 3 أيام. جدد الآن للحفاظ على مميزاتك.",
+    body: "اشتراكك Pro سينته خلال 3 أيام. جدد الآن للحفاظ على مميزاتك.",
     isRead: true,
     createdAt: new Date(Date.now() - 48 * 3600000).toISOString(),
     link: "/pricing",
