@@ -63,3 +63,5 @@ scripts/*-results.json
 /upload/
 .vercel
 .env*
+
+.zameel-repair-backup-*/

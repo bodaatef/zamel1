@@ -1,21 +1,19 @@
-/**
- * JWT Authentication — Server-Side Only
- * مصادقة JWT — فقط من الخادم
- *
- * Access token: 15 min, httpOnly cookie
- * Refresh token: 7 days, httpOnly cookie, rotated on refresh
- */
+import {
+  createHash,
+  createHmac,
+  randomBytes,
+  timingSafeEqual,
+} from 'crypto';
 
-import { createHmac, randomBytes } from 'crypto';
-
-// ==================== TYPES ====================
+export type TokenType = 'access' | 'refresh';
 
 export interface TokenPayload {
-  sub: string;      // userId
+  sub: string;
   email: string;
   role: string;
-  officeId?: string; // current active office context
-  jti: string;       // unique token id (for revocation)
+  officeId?: string;
+  jti: string;
+  type: TokenType;
   iat: number;
   exp: number;
 }
@@ -23,13 +21,15 @@ export interface TokenPayload {
 export interface TokenPair {
   accessToken: string;
   refreshToken: string;
-  expiresIn: number; // seconds until access expiry
+  expiresIn: number;
+  refreshExpiresIn: number;
 }
 
-// ==================== CONFIG ====================
-
-const ACCESS_TOKEN_TTL = 15 * 60;           // 15 minutes
-const REFRESH_TOKEN_TTL = 7 * 24 * 60 * 60; // 7 days
+export const ACCESS_TOKEN_TTL = 15 * 60;
+export const REFRESH_TOKEN_TTL = 7 * 24 * 60 * 60;
+export const REMEMBERED_REFRESH_TOKEN_TTL = 30 * 24 * 60 * 60;
+export const ACCESS_COOKIE = 'za_access';
+export const REFRESH_COOKIE = 'za_refresh';
 
 function getSecret(): string {
   const secret = process.env.JWT_SECRET;
@@ -37,162 +37,166 @@ function getSecret(): string {
     if (process.env.NODE_ENV === 'production') {
       throw new Error('JWT_SECRET must be at least 32 characters in production');
     }
-    console.warn('[AUTH] Using dev-only JWT_SECRET. Set JWT_SECRET in production!');
-    return 'dev-only-jwt-secret-replace-in-production-2024!!';
+    return 'local-development-only-secret-change-before-deploying';
   }
   return secret;
 }
 
-// ==================== SIGNING ====================
-
 function base64url(data: Buffer | string): string {
-  const buf = typeof data === 'string' ? Buffer.from(data) : data;
-  return buf.toString('base64url');
+  const value = typeof data === 'string' ? Buffer.from(data, 'utf8') : data;
+  return value.toString('base64url');
 }
 
-function base64urlDecode(str: string): Buffer {
-  return Buffer.from(str, 'base64url');
+function decode(value: string): Buffer {
+  return Buffer.from(value, 'base64url');
 }
 
-function hmacSign(headerPayload: string, secret: string): string {
-  return base64url(createHmac('sha256', secret).update(headerPayload).digest());
+function signature(input: string): Buffer {
+  return createHmac('sha256', getSecret()).update(input).digest();
 }
 
-function createJWT(payload: Record<string, unknown>, ttlSeconds: number): string {
-  const secret = getSecret();
+function createJWT(
+  payload: Omit<TokenPayload, 'iat' | 'exp'>,
+  ttlSeconds: number,
+): string {
   const now = Math.floor(Date.now() / 1000);
-
-  const header = { alg: 'HS256', typ: 'JWT' };
-  const body = { ...payload, iat: now, exp: now + ttlSeconds };
-
-  const encodedHeader = base64url(JSON.stringify(header));
-  const encodedPayload = base64url(JSON.stringify(body));
-  const signature = hmacSign(`${encodedHeader}.${encodedPayload}`, secret);
-
-  return `${encodedHeader}.${encodedPayload}.${signature}`;
+  const encodedHeader = base64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+  const encodedPayload = base64url(JSON.stringify({
+    ...payload,
+    iat: now,
+    exp: now + ttlSeconds,
+  }));
+  const encodedSignature = base64url(signature(`${encodedHeader}.${encodedPayload}`));
+  return `${encodedHeader}.${encodedPayload}.${encodedSignature}`;
 }
 
-export function verifyJWT(token: string): TokenPayload | null {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export function verifyJWT(token: string, expectedType?: TokenType): TokenPayload | null {
   try {
     const parts = token.split('.');
     if (parts.length !== 3) return null;
 
-    const [encodedHeader, encodedPayload, signature] = parts;
-    const secret = getSecret();
-    const expected = hmacSign(`${encodedHeader}.${encodedPayload}`, secret);
+    const [encodedHeader, encodedPayload, encodedSignature] = parts;
+    const header: unknown = JSON.parse(decode(encodedHeader).toString('utf8'));
+    if (!isRecord(header) || header.alg !== 'HS256' || header.typ !== 'JWT') return null;
 
-    // Constant-time comparison
-    if (signature.length !== expected.length) return null;
-    let mismatch = 0;
-    for (let i = 0; i < signature.length; i++) {
-      mismatch |= signature.charCodeAt(i) ^ expected.charCodeAt(i);
-    }
-    if (mismatch !== 0) return null;
+    const actual = decode(encodedSignature);
+    const expected = signature(`${encodedHeader}.${encodedPayload}`);
+    if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return null;
 
-    const payload = JSON.parse(base64urlDecode(encodedPayload).toString());
+    const payload: unknown = JSON.parse(decode(encodedPayload).toString('utf8'));
+    if (!isRecord(payload)) return null;
 
-    if (typeof payload.exp !== 'number' || payload.exp < Math.floor(Date.now() / 1000)) {
-      return null;
-    }
+    const now = Math.floor(Date.now() / 1000);
+    const type = payload.type;
+    if (
+      typeof payload.sub !== 'string' ||
+      typeof payload.email !== 'string' ||
+      typeof payload.role !== 'string' ||
+      typeof payload.jti !== 'string' ||
+      (type !== 'access' && type !== 'refresh') ||
+      typeof payload.iat !== 'number' ||
+      typeof payload.exp !== 'number' ||
+      payload.exp <= now ||
+      payload.iat > now + 60 ||
+      (payload.officeId !== undefined && typeof payload.officeId !== 'string') ||
+      (expectedType !== undefined && type !== expectedType)
+    ) return null;
 
-    if (typeof payload.sub !== 'string') return null;
-
-    return payload as TokenPayload;
+    return payload as unknown as TokenPayload;
   } catch {
     return null;
   }
 }
-
-// ==================== TOKEN PAIR ====================
 
 export function generateTokenPair(
   userId: string,
   email: string,
   role: string,
   officeId?: string,
+  refreshTtlSeconds: number = REFRESH_TOKEN_TTL,
 ): TokenPair {
-  const jti = randomBytes(16).toString('hex');
-
-  const accessToken = createJWT(
-    { sub: userId, email, role, officeId, jti, type: 'access' },
-    ACCESS_TOKEN_TTL,
-  );
-
-  const refreshToken = createJWT(
-    { sub: userId, email, role, officeId, jti, type: 'refresh' },
-    REFRESH_TOKEN_TTL,
-  );
-
-  return { accessToken, refreshToken, expiresIn: ACCESS_TOKEN_TTL };
+  const common = { sub: userId, email, role, officeId };
+  return {
+    accessToken: createJWT({
+      ...common,
+      jti: randomBytes(24).toString('hex'),
+      type: 'access',
+    }, ACCESS_TOKEN_TTL),
+    refreshToken: createJWT({
+      ...common,
+      jti: randomBytes(32).toString('hex'),
+      type: 'refresh',
+    }, refreshTtlSeconds),
+    expiresIn: ACCESS_TOKEN_TTL,
+    refreshExpiresIn: refreshTtlSeconds,
+  };
 }
 
 export function refreshTokens(
   oldRefreshToken: string,
+  refreshTtlSeconds: number = REFRESH_TOKEN_TTL,
 ): TokenPair | null {
-  const payload = verifyJWT(oldRefreshToken);
+  const payload = verifyJWT(oldRefreshToken, 'refresh');
   if (!payload) return null;
-
-  // Decode the raw payload to check type
-  try {
-    const parts = oldRefreshToken.split('.');
-    const body = JSON.parse(base64urlDecode(parts[1]).toString());
-    if (body.type !== 'refresh') return null;
-  } catch {
-    return null;
-  }
-
-  return generateTokenPair(payload.sub, payload.email, payload.role, payload.officeId);
+  return generateTokenPair(
+    payload.sub,
+    payload.email,
+    payload.role,
+    payload.officeId,
+    refreshTtlSeconds,
+  );
 }
 
-// ==================== COOKIE HELPERS ====================
-
-export const ACCESS_COOKIE = 'za_access';
-export const REFRESH_COOKIE = 'za_refresh';
+export function hashToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
 
 export function setAuthCookies(
   response: Response,
   tokens: TokenPair,
   rememberMe: boolean = false,
 ): void {
-  const isProd = process.env.NODE_ENV === 'production';
-  const cookieBase = `${ACCESS_COOKIE}=${tokens.accessToken}; Path=/; ${isProd ? 'Secure; ' : ''}SameSite=Lax; HttpOnly; Max-Age=${tokens.expiresIn}`;
-
-  const refreshMaxAge = rememberMe ? 30 * 24 * 60 * 60 : 7 * 24 * 60 * 60;
-  const refreshCookie = `${REFRESH_COOKIE}=${tokens.refreshToken}; Path=/; ${isProd ? 'Secure; ' : ''}SameSite=Lax; HttpOnly; Max-Age=${refreshMaxAge}`;
-
-  const existingHeaders = new Headers(response.headers);
-  existingHeaders.append('Set-Cookie', cookieBase);
-  existingHeaders.append('Set-Cookie', refreshCookie);
-
-  // Return new response with updated headers
-  // (caller should use this approach, or we set on NextResponse)
-  // This is a helper — actual header setting happens in route handlers
+  const secure = process.env.NODE_ENV === 'production' ? 'Secure; ' : '';
+  const refreshMaxAge = Math.min(
+    tokens.refreshExpiresIn,
+    rememberMe ? REMEMBERED_REFRESH_TOKEN_TTL : REFRESH_TOKEN_TTL,
+  );
+  response.headers.append(
+    'Set-Cookie',
+    `${ACCESS_COOKIE}=${tokens.accessToken}; Path=/; ${secure}SameSite=Lax; HttpOnly; Max-Age=${tokens.expiresIn}`,
+  );
+  response.headers.append(
+    'Set-Cookie',
+    `${REFRESH_COOKIE}=${tokens.refreshToken}; Path=/; ${secure}SameSite=Lax; HttpOnly; Max-Age=${refreshMaxAge}`,
+  );
 }
 
 export function clearAuthCookies(): string[] {
-  const isProd = process.env.NODE_ENV === 'production';
+  const secure = process.env.NODE_ENV === 'production' ? 'Secure; ' : '';
   return [
-    `${ACCESS_COOKIE}=; Path=/; ${isProd ? 'Secure; ' : ''}SameSite=Lax; HttpOnly; Max-Age=0`,
-    `${REFRESH_COOKIE}=; Path=/; ${isProd ? 'Secure; ' : ''}SameSite=Lax; HttpOnly; Max-Age=0`,
+    `${ACCESS_COOKIE}=; Path=/; ${secure}SameSite=Lax; HttpOnly; Max-Age=0`,
+    `${REFRESH_COOKIE}=; Path=/; ${secure}SameSite=Lax; HttpOnly; Max-Age=0`,
   ];
 }
 
-/**
- * Extract access token from request cookies or Authorization header
- */
-export function extractToken(request: Request): string | null {
-  // 1. Check Authorization header
-  const auth = request.headers.get('authorization');
-  if (auth?.startsWith('Bearer ')) return auth.slice(7);
+function cookie(request: Request, name: string): string | null {
+  const header = request.headers.get('cookie') ?? '';
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return header.match(new RegExp(`(?:^|;\\s*)${escaped}=([^;]+)`))?.[1] ?? null;
+}
 
-  // 2. Check cookies
-  const cookieHeader = request.headers.get('cookie') ?? '';
-  const match = cookieHeader.match(new RegExp(`${ACCESS_COOKIE}=([^;]+)`));
-  return match?.[1] ?? null;
+export function extractToken(request: Request): string | null {
+  const authorization = request.headers.get('authorization');
+  if (authorization?.startsWith('Bearer ')) {
+    return authorization.slice(7).trim() || null;
+  }
+  return cookie(request, ACCESS_COOKIE);
 }
 
 export function extractRefreshToken(request: Request): string | null {
-  const cookieHeader = request.headers.get('cookie') ?? '';
-  const match = cookieHeader.match(new RegExp(`${REFRESH_COOKIE}=([^;]+)`));
-  return match?.[1] ?? null;
+  return cookie(request, REFRESH_COOKIE);
 }

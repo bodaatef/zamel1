@@ -24,7 +24,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       where: { id, deletedAt: null },
       include: {
         ...OPPORTUNITY_PUBLIC_INCLUDE,
-        questions: { select: { id: true, question: true, type: true, required: true, options: true } },
+        questions: { select: { id: true, question: true, isRequired: true, order: true } },
         _count: { select: { applications: true } },
       },
     });

@@ -1,547 +1,215 @@
-import { PrismaClient } from "@prisma/client";
+import bcrypt from 'bcryptjs';
+import { PrismaClient, UserRole } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
-async function main() {
-  console.log("🌱 Starting seed...");
+const governorates = [
+  ['CAIRO', 'القاهرة', 'Cairo'],
+  ['GIZA', 'الجيزة', 'Giza'],
+  ['ALEX', 'الإسكندرية', 'Alexandria'],
+  ['SHARQIA', 'الشرقية', 'Sharqia'],
+  ['GHARBIA', 'الغربية', 'Gharbia'],
+  ['DAKAHLIA', 'الدقهلية', 'Dakahlia'],
+  ['BENI_SUEF', 'بني سويف', 'Beni Suef'],
+  ['ASSIUT', 'أسيوط', 'Assiut'],
+] as const;
 
-  // Clean existing data
-  await prisma.auditLog.deleteMany();
-  await prisma.contactReveal.deleteMany();
-  await prisma.contactRequest.deleteMany();
-  await prisma.savedOpportunity.deleteMany();
-  await prisma.application.deleteMany();
-  await prisma.opportunity.deleteMany();
-  await prisma.officeMember.deleteMany();
-  await prisma.officeBranch.deleteMany();
-  await prisma.officeProfile.deleteMany();
-  await prisma.lawyerBarRecord.deleteMany();
-  await prisma.lawyerProfile.deleteMany();
-  await prisma.subscription.deleteMany();
-  await prisma.notification.deleteMany();
-  await prisma.report.deleteMany();
-  await prisma.user.deleteMany();
-  await prisma.court.deleteMany();
-  await prisma.city.deleteMany();
-  await prisma.practiceArea.deleteMany();
-  await prisma.skill.deleteMany();
-  await prisma.language.deleteMany();
-  await prisma.governorate.deleteMany();
-  await prisma.plan.deleteMany();
-  await prisma.platformSetting.deleteMany();
-  await prisma.waitlistEntry.deleteMany();
+const practiceAreas = [
+  ['قانون تجاري', 'Commercial Law'],
+  ['قانون جنائي', 'Criminal Law'],
+  ['قانون مدني', 'Civil Law'],
+  ['عقود', 'Contracts'],
+  ['تحكيم دولي', 'International Arbitration'],
+  ['ملكية فكرية', 'Intellectual Property'],
+  ['عقارات وتشييد', 'Real Estate & Construction'],
+  ['بنوك ومؤسسات مالية', 'Banking & Finance'],
+  ['عمل وعمال', 'Labor & Employment'],
+  ['أسرة وميراث', 'Family & Inheritance'],
+] as const;
 
-  console.log("🗑️ Cleaned existing data");
+const plans = [
+  { name: 'المجاني', nameEn: 'Free', order: 1, entitlements: { ACTIVE_OPPORTUNITIES_LIMIT: '1', TEAM_MEMBERS_LIMIT: '1', CANDIDATE_DATABASE: 'false', FEATURED_LISTINGS: '0' } },
+  { name: 'الأساسي', nameEn: 'Basic', order: 2, entitlements: { ACTIVE_OPPORTUNITIES_LIMIT: '3', TEAM_MEMBERS_LIMIT: '3', CANDIDATE_DATABASE: 'false', FEATURED_LISTINGS: '0' } },
+  { name: 'الاحترافي', nameEn: 'Professional', order: 3, entitlements: { ACTIVE_OPPORTUNITIES_LIMIT: '5', TEAM_MEMBERS_LIMIT: '10', CANDIDATE_DATABASE: 'true', FEATURED_LISTINGS: '2' } },
+  { name: 'المؤسسي', nameEn: 'Enterprise', order: 4, entitlements: { ACTIVE_OPPORTUNITIES_LIMIT: 'unlimited', TEAM_MEMBERS_LIMIT: '50', CANDIDATE_DATABASE: 'true', FEATURED_LISTINGS: '10' } },
+] as const;
 
-  // ==================== REFERENCE DATA ====================
-
-  // Governorates
-  const governorates = await Promise.all([
-    prisma.governorate.create({ data: { name: "القاهرة", nameEn: "Cairo", code: "CAIRO", order: 1 } }),
-    prisma.governorate.create({ data: { name: "الجيزة", nameEn: "Giza", code: "GIZA", order: 2 } }),
-    prisma.governorate.create({ data: { name: "الإسكندرية", nameEn: "Alexandria", code: "ALEX", order: 3 } }),
-    prisma.governorate.create({ data: { name: "طنطا", nameEn: "Tanta", code: "TANTA", order: 4 } }),
-    prisma.governorate.create({ data: { name: "المنصورة", nameEn: "Mansoura", code: "MANS", order: 5 } }),
-    prisma.governorate.create({ data: { name: "Zagazig", nameEn: "Zagazig", code: "ZAGA", order: 6 } }),
-    prisma.governorate.create({ data: { name: "بني سويف", nameEn: "Beni Suef", code: "BENI", order: 7 } }),
-    prisma.governorate.create({ data: { name: "أسيوط", nameEn: "Assiut", code: "ASSI", order: 8 } }),
-  ]);
-
-  // Cities
-  const cairoId = governorates[0].id;
-  const gizaId = governorates[1].id;
-  const alexId = governorates[2].id;
-
-  await Promise.all([
-    // Cairo cities
-    prisma.city.create({ data: { governorateId: cairoId, name: "مدينة نصر", nameEn: "Nasr City", order: 1 } }),
-    prisma.city.create({ data: { governorateId: cairoId, name: "المعادي", nameEn: "Maadi", order: 2 } }),
-    prisma.city.create({ data: { governorateId: cairoId, name: "الزمالك", nameEn: "Zamalek", order: 3 } }),
-    prisma.city.create({ data: { governorateId: cairoId, name: "وسط البلد", nameEn: "Downtown", order: 4 } }),
-    prisma.city.create({ data: { governorateId: cairoId, name: "التجمع الخامس", nameEn: "New Cairo 5", order: 5 } }),
-    prisma.city.create({ data: { governorateId: cairoId, name: "الهوكس", nameEn: "Heliopolis", order: 6 } }),
-    // Giza cities
-    prisma.city.create({ data: { governorateId: gizaId, name: "الدقي", nameEn: "Dokki", order: 1 } }),
-    prisma.city.create({ data: { governorateId: gizaId, name: "الجيزة", nameEn: "Giza", order: 2 } }),
-    prisma.city.create({ data: { governorateId: gizaId, name: "6 أكتوبر", nameEn: "6th October", order: 3 } }),
-    prisma.city.create({ data: { governorateId: gizaId, name: "العاصمة الإدارية", nameEn: "NAC", order: 4 } }),
-    // Alexandria cities
-    prisma.city.create({ data: { governorateId: alexId, name: "سموحة", nameEn: "Smouha", order: 1 } }),
-    prisma.city.create({ data: { governorateId: alexId, name: "محرم بك", nameEn: "Moharam Bek", order: 2 } }),
-    prisma.city.create({ data: { governorateId: alexId, name: "الإسكندرية الجديدة", nameEn: "New Alexandria", order: 3 } }),
-  ]);
-
-  // Practice Areas
-  const practiceAreas = await Promise.all([
-    prisma.practiceArea.create({ data: { name: "قانون تجاري", nameEn: "Commercial Law", icon: "💼", order: 1 } }),
-    prisma.practiceArea.create({ data: { name: "قانون جنائي", nameEn: "Criminal Law", icon: "⚖️", order: 2 } }),
-    prisma.practiceArea.create({ data: { name: "قانون مدني", nameEn: "Civil Law", icon: "📋", order: 3 } }),
-    prisma.practiceArea.create({ data: { name: "عقود", nameEn: "Contracts", icon: "📝", order: 4 } }),
-    prisma.practiceArea.create({ data: { name: "تحكيم دولي", nameEn: "International Arbitration", icon: "🌍", order: 5 } }),
-    prisma.practiceArea.create({ data: { name: "ملكية فكرية", nameEn: "Intellectual Property", icon: "💡", order: 6 } }),
-    prisma.practiceArea.create({ data: { name: "عقارات وتشييد", nameEn: "Real Estate & Construction", icon: "🏗️", order: 7 } }),
-    prisma.practiceArea.create({ data: { name: "بنوك ومؤسسات مالية", nameEn: "Banking & Finance", icon: "🏦", order: 8 } }),
-    prisma.practiceArea.create({ data: { name: "عمل وعمال", nameEn: "Labor & Employment", icon: "👥", order: 9 } }),
-    prisma.practiceArea.create({ data: { name: "أسرة وميراث", nameEn: "Family & Inheritance", icon: "👨‍👩‍👧‍👦", order: 10 } }),
-  ]);
-
-  // Skills
-  await Promise.all([
-    prisma.skill.create({ data: { name: "صياغة العقود", nameEn: "Contract Drafting", practiceAreaId: practiceAreas[3].id, order: 1 } }),
-    prisma.skill.create({ data: { name: "المرافعات", nameEn: "Litigation", practiceAreaId: practiceAreas[1].id, order: 2 } }),
-    prisma.skill.create({ data: { name: "البحث القانوني", nameEn: "Legal Research", order: 3 } }),
-    prisma.skill.create({ data: { name: "التحكيم", nameEn: "Arbitration", practiceAreaId: practiceAreas[4].id, order: 4 } }),
-    prisma.skill.create({ data: { name: "التفاوض", nameEn: "Negotiation", order: 5 } }),
-    prisma.skill.create({ data: { name: "استشارات قانونية", nameEn: "Legal Consulting", order: 6 } }),
-    prisma.skill.create({ data: { name: "تغطية جلسات", nameEn: "Court Coverage", order: 7 } }),
-    prisma.skill.create({ data: { name: "إعداد المذكرات", nameEn: "Memo Writing", order: 8 } }),
-  ]);
-
-  // Languages
-  await Promise.all([
-    prisma.language.create({ data: { name: "العربية", nameEn: "Arabic", code: "ar" } }),
-    prisma.language.create({ data: { name: "الإنجليزية", nameEn: "English", code: "en" } }),
-    prisma.language.create({ data: { name: "الفرنسية", nameEn: "French", code: "fr" } }),
-  ]);
-
-  // Courts
-  await Promise.all([
-    prisma.court.create({ data: { name: "محكمة شمال القاهرة الابتدائية", nameEn: "North Cairo Primary Court", type: "PRIMARY", governorateId: cairoId } }),
-    prisma.court.create({ data: { name: "محكمة جنوب القاهرة الابتدائية", nameEn: "South Cairo Primary Court", type: "PRIMARY", governorateId: cairoId } }),
-    prisma.court.create({ data: { name: "محكمة استئناف القاهرة", nameEn: "Cairo Court of Appeal", type: "APPEAL", governorateId: cairoId } }),
-    prisma.court.create({ data: { name: "محكمة الجيزة الابتدائية", nameEn: "Giza Primary Court", type: "PRIMARY", governorateId: gizaId } }),
-    prisma.court.create({ data: { name: "مجلس الدولة", nameEn: "State Council", type: "ADMINISTRATIVE" } }),
-    prisma.court.create({ data: { name: "محكمة النقض", nameEn: "Court of Cassation", type: "SUPREME" } }),
-  ]);
-
-  // Plans
-  const plans = await Promise.all([
-    prisma.plan.create({
-      data: {
-        name: "المجاني",
-        nameEn: "Free",
-        priceMonthly: 0,
-        priceYearly: 0,
-        maxActiveOpportunities: 1,
-        maxTeamMembers: 1,
-        canAccessCandidateDb: false,
-        featuredListings: 0,
-        prioritySupport: false,
-        customBranding: false,
-        apiAccess: false,
-        order: 1,
-      },
-    }),
-    prisma.plan.create({
-      data: {
-        name: "الأساسي",
-        nameEn: "Basic",
-        priceMonthly: 149,
-        priceYearly: 1430,
-        maxActiveOpportunities: 3,
-        maxTeamMembers: 3,
-        canAccessCandidateDb: false,
-        featuredListings: 0,
-        prioritySupport: false,
-        customBranding: false,
-        apiAccess: false,
-        order: 2,
-      },
-    }),
-    prisma.plan.create({
-      data: {
-        name: "الاحترافي",
-        nameEn: "Professional",
-        priceMonthly: 299,
-        priceYearly: 2870,
-        maxActiveOpportunities: 5,
-        maxTeamMembers: 10,
-        canAccessCandidateDb: true,
-        featuredListings: 2,
-        prioritySupport: true,
-        customBranding: false,
-        apiAccess: false,
-        order: 3,
-      },
-    }),
-    prisma.plan.create({
-      data: {
-        name: "المؤسسي",
-        nameEn: "Enterprise",
-        priceMonthly: 799,
-        priceYearly: 7670,
-        maxActiveOpportunities: 999,
-        maxTeamMembers: 50,
-        canAccessCandidateDb: true,
-        featuredListings: 10,
-        prioritySupport: true,
-        customBranding: true,
-        apiAccess: true,
-        order: 4,
-      },
-    }),
-  ]);
-
-  // Platform Settings
-  await Promise.all([
-    prisma.platformSetting.create({ data: { key: "PLATFORM_MODE", value: "LIVE", description: "Current platform mode", category: "GENERAL" } }),
-    prisma.platformSetting.create({ data: { key: "MAINTENANCE_MESSAGE", value: "", description: "Maintenance mode message", category: "GENERAL" } }),
-    prisma.platformSetting.create({ data: { key: "ENABLE_REGISTRATION", value: "true", description: "Allow new registrations", category: "GENERAL" } }),
-    prisma.platformSetting.create({ data: { key: "REQUIRE_EMAIL_VERIFICATION", value: "true", description: "Require email verification", category: "SECURITY" } }),
-  ]);
-
-  console.log("✅ Created reference data");
-
-  // ==================== USERS & PROFILES ====================
-
-  // Super Admin
-  const adminUser = await prisma.user.create({
-    data: {
-      email: "admin@zameel.legal",
-      passwordHash: "$2a$12$dummy_hash_for_demo",
-      name: "مدير النظام",
-      nameEn: "System Admin",
-      role: "SUPER_ADMIN",
-      status: "ACTIVE",
-      emailVerified: true,
-    },
-  });
-
-  // Office Owners (3 offices)
-  const officeOwners: any[] = [];
-  const officeProfiles: any[] = [];
-
-  for (let i = 0; i < 3; i++) {
-    const user = await prisma.user.create({
-      data: {
-        email: `office${i + 1}@example.com`,
-        passwordHash: "$2a$12$dummy_hash_for_demo",
-        name: [`مكتب الأفاق القانوني`, `شركة المستقبل القانوني`, `المجموعة القانونية المتحدة`][i],
-        nameEn: [`Al-Afaq Legal Firm`, `Future Legal Co.`, `United Legal Group`][i],
-        role: "OFFICE_OWNER",
-        status: "ACTIVE",
-        emailVerified: true,
-      },
-    });
-    officeOwners.push(user);
-
-    const profile = await prisma.officeProfile.create({
-      data: {
-        userId: user.id,
-        name: user.name!,
-        nameEn: user.nameEn || "",
-        slug: `office-${i + 1}`,
-        description: [
-          "مكتب متخصص في القانون التجاري والأعمال منذ عام 2005. نخدم أكثر من 200 عميل.",
-          "شركة قانونية رائدة في مجال التحكيم الدولي والاستثمارات.",
-          "مجموعة متكاملة تقدم حلولاً قانونية شاملة للأفراد والشركات."
-        ][i],
-        foundedYear: [2005, 2010, 2015][i],
-        size: ["MEDIUM", "LARGE", "SMALL"][i],
-        email: user.email,
-        phone: `010${10000000 + i * 1111111}`,
-        websiteUrl: `https://office${i + 1}.com`,
-        governorateId: [cairoId, gizaId, alexId][i],
-        address: [
-          "شارع عباس العقاد، مدينة نصر، القاهرة",
-          "شارع جامعة العربية، الدقي، الجيزة",
-          "محور سيد جابر، سموحة، الإسكندرية"
-        ][i],
-        verificationStatus: "VERIFIED",
-        verifiedAt: new Date(),
-        opportunityCount: [5, 8, 3][i],
-        hireCount: [15, 25, 8][i],
-        averageRating: [4.8, 4.6, 4.9][i],
-      },
-    });
-    officeProfiles.push(profile);
-
-    // Create subscription for each office
-    await prisma.subscription.create({
-      data: {
-        userId: user.id,
-        planId: plans[i === 0 ? 2 : (i === 1 ? 1 : 0)].id, // Professional, Basic, Free
-        status: "ACTIVE",
-        startDate: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
-        endDate: new Date(Date.now() + 330 * 24 * 60 * 60 * 1000),
-        autoRenew: true,
-      },
+async function seedGovernorates(): Promise<void> {
+  for (const [index, [code, name, nameEn]] of governorates.entries()) {
+    await prisma.governorate.upsert({
+      where: { code },
+      update: { name, nameEn, order: index + 1, isActive: true },
+      create: { code, name, nameEn, order: index + 1, isActive: true },
     });
   }
+}
 
-  // Lawyers (20 lawyers)
-  const lawyerUsers: any[] = [];
-  const lawyerProfiles: any[] = [];
+async function seedCities(): Promise<void> {
+  const cityData = [
+    ['CAIRO', 'مدينة نصر', 'Nasr City'], ['CAIRO', 'المعادي', 'Maadi'], ['CAIRO', 'وسط البلد', 'Downtown'], ['CAIRO', 'مصر الجديدة', 'Heliopolis'], ['CAIRO', 'التجمع الخامس', 'New Cairo'],
+    ['GIZA', 'الدقي', 'Dokki'], ['GIZA', 'المهندسين', 'Mohandessin'], ['GIZA', 'الشيخ زايد', 'Sheikh Zayed'], ['GIZA', '6 أكتوبر', '6th of October'],
+    ['ALEX', 'سموحة', 'Smouha'], ['ALEX', 'سيدي جابر', 'Sidi Gaber'], ['ALEX', 'محرم بك', 'Moharam Bek'],
+    ['SHARQIA', 'الزقازيق', 'Zagazig'], ['GHARBIA', 'طنطا', 'Tanta'], ['DAKAHLIA', 'المنصورة', 'Mansoura'],
+    ['BENI_SUEF', 'بني سويف', 'Beni Suef'], ['ASSIUT', 'أسيوط', 'Assiut'],
+  ] as const;
+  for (const [index, [governorateCode, name, nameEn]] of cityData.entries()) {
+    const governorate = await prisma.governorate.findUnique({ where: { code: governorateCode }, select: { id: true } });
+    if (!governorate) continue;
+    const existing = await prisma.city.findFirst({ where: { governorateId: governorate.id, nameEn } });
+    if (existing) await prisma.city.update({ where: { id: existing.id }, data: { name, order: index + 1, isActive: true } });
+    else await prisma.city.create({ data: { governorateId: governorate.id, name, nameEn, order: index + 1, isActive: true } });
+  }
+}
 
-  const firstNames = ["أحمد", "محمد", "خالد", "عمر", "حسن", "سعيد", "محمود", "علي", "حسين", "إبراهيم"];
-  const lastNames = ["محمد", "أحمد", "عبدالله", "حسن", "علي", "إبراهيم", "حسين", "سعيد", "خالد", "محمود"];
+async function seedReferenceData(): Promise<void> {
+  for (const [index, [name, nameEn]] of practiceAreas.entries()) {
+    const existing = await prisma.practiceArea.findFirst({ where: { nameEn } });
+    if (existing) {
+      await prisma.practiceArea.update({ where: { id: existing.id }, data: { name, order: index + 1, isActive: true } });
+    } else {
+      await prisma.practiceArea.create({ data: { name, nameEn, order: index + 1, isActive: true } });
+    }
+  }
 
-  for (let i = 0; i < 20; i++) {
-    const firstName = firstNames[i % firstNames.length];
-    const lastName = lastNames[i % lastNames.length];
-    
-    const user = await prisma.user.create({
-      data: {
-        email: `lawyer${i + 1}@example.com`,
-        passwordHash: "$2a$12$dummy_hash_for_demo",
-        name: `${firstName} ${lastName}`,
-        nameEn: `${firstName} ${lastName}`,
-        role: i < 15 ? "REGISTERED_LAWYER" : (i < 18 ? "LAW_STUDENT" : "TRAINEE_LAWYER"),
-        status: "ACTIVE",
-        emailVerified: true,
-        avatarUrl: null,
-      },
+  for (const [name, nameEn, code] of [
+    ['العربية', 'Arabic', 'ar'],
+    ['الإنجليزية', 'English', 'en'],
+    ['الفرنسية', 'French', 'fr'],
+  ] as const) {
+    await prisma.language.upsert({
+      where: { code },
+      update: { name, nameEn, isActive: true },
+      create: { name, nameEn, code, isActive: true },
     });
-    lawyerUsers.push(user);
+  }
+}
 
-    const barDegrees = ["MUBAZI", "QABIL", "NAZIH", "MUNTAKHAB"];
-    const profile = await prisma.lawyerProfile.create({
-      data: {
-        userId: user.id,
-        firstName,
-        lastName,
-        firstNameEn: firstName,
-        lastNameEn: lastName,
-        gender: i % 3 === 0 ? "FEMALE" : "MALE",
-        nationality: "مصري",
-        barNumber: `${100000 + i}`,
-        barDegree: i < 10 ? barDegrees[i % 4] : null,
-          barSection: "CAIRO",
-        barRegistrationDate: new Date(2020 - i, 1, 1),
-        verificationStatus: i < 12 ? "VERIFIED" : (i < 16 ? "PENDING" : "NOT_SUBMITTED"),
-        verifiedAt: i < 12 ? new Date() : null,
-        governorateId: [cairoId, gizaId, alexId][i % 3],
-        address: [
-          "مدينة نصر، القاهرة",
-          "الدقي، الجيزة",
-          "سموحة، الإسكندرية"
-        ][i % 3],
-        canRelocate: i % 3 === 0,
-        yearsOfExperience: Math.floor(i / 2),
-        bio: `محامي ${["متخصص في القانون التجاري", "خبير في التحكيم الدولي", "متخصص في القانون الجنائي", "محامي في مجال العقود"][i % 4]} بخبرة ${Math.floor(i / 2)} سنوات.`,
-        expectedSalaryMin: 5000 + i * 500,
-        expectedSalaryMax: 10000 + i * 1000,
-        isAvailable: i % 4 !== 0,
-        profileViews: Math.floor(Math.random() * 500),
-        savedCount: Math.floor(Math.random() * 30),
-        applicationCount: Math.floor(Math.random() * 20),
-      },
-    });
-    lawyerProfiles.push(profile);
+async function seedSkills(): Promise<void> {
+  const skillData = [
+    ['صياغة العقود', 'Contract Drafting', 'Contracts'],
+    ['البحث القانوني', 'Legal Research', null],
+    ['كتابة المذكرات', 'Legal Memo Writing', null],
+    ['المرافعات', 'Litigation', 'Criminal Law'],
+    ['التحكيم', 'Arbitration', 'International Arbitration'],
+    ['التفاوض', 'Negotiation', null],
+    ['تغطية الجلسات', 'Court Coverage', null],
+    ['الترجمة القانونية', 'Legal Translation', null],
+  ] as const;
+  for (const [index, [name, nameEn, areaNameEn]] of skillData.entries()) {
+    const area = areaNameEn ? await prisma.practiceArea.findFirst({ where: { nameEn: areaNameEn }, select: { id: true } }) : null;
+    const existing = await prisma.skill.findFirst({ where: { nameEn } });
+    if (existing) await prisma.skill.update({ where: { id: existing.id }, data: { name, order: index + 1, isActive: true, practiceAreaId: area?.id ?? null } });
+    else await prisma.skill.create({ data: { name, nameEn, order: index + 1, isActive: true, practiceAreaId: area?.id ?? null } });
+  }
+}
 
-    // Create bar record for verified lawyers
-    if (i < 12) {
-      await prisma.lawyerBarRecord.create({
-        data: {
-          lawyerProfileId: profile.id,
-          barDegree: barDegrees[i % 4]!,
-          barNumber: `${100000 + i}`,
-        barSection: "CAIRO",
-          registrationDate: new Date(2020 - i, 1, 1),
-          verified: true,
-          verifiedAt: new Date(),
-        },
+async function seedPlans(): Promise<void> {
+  for (const planData of plans) {
+    const existing = await prisma.plan.findFirst({ where: { nameEn: planData.nameEn } });
+    const plan = existing
+      ? await prisma.plan.update({ where: { id: existing.id }, data: { name: planData.name, order: planData.order, isActive: true } })
+      : await prisma.plan.create({ data: { name: planData.name, nameEn: planData.nameEn, order: planData.order, isActive: true } });
+
+    for (const [key, value] of Object.entries(planData.entitlements)) {
+      await prisma.planEntitlement.upsert({
+        where: { planId_key: { planId: plan.id, key } },
+        update: { value },
+        create: { planId: plan.id, key, value },
       });
     }
   }
+}
 
-  console.log(`✅ Created ${officeProfiles.length} offices and ${lawyerProfiles.length} lawyers`);
-
-  // ==================== OPPORTUNITIES ====================
-
-  const opportunityTitles = [
-    "محامي متدرب - قسم العقود التجارية",
-    "تغطية جلسات - محاكم الجيزة الابتدائية",
-    "تدريب صيفي لطلاب الحقوق",
-    "محامي قسم التحكيم الدولي",
-    "باحث قانوني - بدوام جزئي",
-    "صائغ عقود - عقارات وتشييد",
-    "محامي ملكية فكرية",
-    "استشاري قانوني - بنوك ومؤسسات مالية",
-    "محامي قسم العمل والعمال",
-    "مساعد قانوني - إدارة الشركات",
-    "محامي أسرة وميراث",
-    "مترجم قانوني - عربي/إنجليزي/فرنسي",
-    "تغطية جلسات - محاكم الاستئناف",
-    "محامي جنائي - قضايا مخدرات",
-    "باحث قانوني - مجال البيئة",
-  ];
-
-  const opportunityTypes = [
-    "FULL_TIME_JOB",
-    "COURT_COVERAGE",
-    "INTERNSHIP",
-    "FULL_TIME_JOB",
-    "PART_TIME_JOB",
-    "FULL_TIME_JOB",
-    "FULL_TIME_JOB",
-    "CONSULTING",
-    "FULL_TIME_JOB",
-    "FULL_TIME_JOB",
-    "FULL_TIME_JOB",
-    "PART_TIME_JOB",
-    "COURT_COVERAGE",
-    "FULL_TIME_JOB",
-    "RESEARCH",
-  ];
-
-  const opportunities: any[] = [];
-
-  for (let i = 0; i < 15; i++) {
-    const opp = await prisma.opportunity.create({
-      data: {
-        officeProfileId: officeProfiles[i % 3].id,
-        title: opportunityTitles[i],
-        description: `نبحث عن ${opportunityTitles[i].split("-")[0]} للانضمام لفريقنا المتخصص. ستكون مسؤولًا عن مهام متنوعة تتعلق بمجال التخصص.`,
-        requirements: `- خريج كلية الحقوق\n- خبرة سابقة في المجال\n- إجادة اللغة العربية\n- مهارات تواصل ممتازة`,
-        benefits: `- راتب تنافسي\n- تأمين اجتماعي\n- بيئة عمل محفزة\n- فرص تطوير مهني`,
-        type: opportunityTypes[i],
-        status: "APPROVED",
-        isRemote: i % 5 === 0,
-        governorateId: [cairoId, gizaId, alexId][i % 3],
-        salaryMin: [8000, 300, 0, 15000, 5000, 12000, 10000, 20000, 7000, 6000, 5500, 4000, 350, 9000, 4500][i],
-        salaryMax: [12000, 500, 0, 25000, 8000, 18000, 15000, 35000, 11000, 9000, 8500, 7000, 600, 14000, 7000][i],
-        salaryType: i === 1 ? "PER_SESSION" : i === 2 ? "NONE" : "MONTHLY",
-        isSalaryNegotiable: i % 3 !== 0,
-        applicationDeadline: new Date(Date.now() + (15 + i * 5) * 24 * 60 * 60 * 1000),
-        startDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-        workingHours: i === 4 ? "مرن" : "9 صباحاً - 5 مساءً",
-        applicationCount: Math.floor(Math.random() * 30) + 5,
-        viewsCount: Math.floor(Math.random() * 200) + 50,
-        savesCount: Math.floor(Math.random() * 40),
-        featuredUntil: i < 5 ? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000) : null,
-        promoted: i < 3,
-        reviewedBy: adminUser.id,
-        reviewedAt: new Date(),
-      },
-    });
-    opportunities.push(opp);
-  }
-
-  console.log(`✅ Created ${opportunities.length} opportunities`);
-
-  // ==================== APPLICATIONS ====================
-
-  let applicationId = 1;
-  for (let oppIdx = 0; oppIdx < Math.min(opportunities.length, 10); oppIdx++) {
-    const numApplications = Math.floor(Math.random() * 8) + 3;
-    for (let appIdx = 0; appIdx < numApplications; appIdx++) {
-      const lawyerIdx = (oppIdx + appIdx) % lawyerProfiles.length;
-      
-      try {
-        await prisma.application.create({
-          data: {
-            id: `app-${applicationId++}`,
-            opportunityId: opportunities[oppIdx].id,
-            lawyerProfileId: lawyerProfiles[lawyerIdx].id,
-            userId: lawyerUsers[lawyerIdx].id,
-            status: [
-              "SUBMITTED",
-              "VIEWED",
-              "SHORTLISTED",
-              "CONTACT_REQUESTED",
-              "HIRED",
-            ][appIdx % 5],
-            coverLetter: appIdx % 3 === 0 
-              ? "أنا شغوف بهذه الفرصة وأعتقد أن مهارتي وخبرتي تجعلني المرشح المثالي." 
-              : null,
-            expectedSalary: lawyerProfiles[lawyerIdx].expectedSalaryMin,
-            canStartImmediately: appIdx % 2 === 0,
-            reviewedAt: appIdx > 0 ? new Date() : null,
-          },
-        });
-      } catch (e) {
-        // Skip duplicate applications
-      }
-    }
-  }
-
-  console.log("✅ Created applications");
-
-  // ==================== NOTIFICATIONS ====================
-
-  for (let i = 0; i < 20; i++) {
-    const user = [...lawyerUsers, ...officeOwners][i % (lawyerUsers.length + officeOwners.length)];
-    
-    await prisma.notification.create({
-      data: {
-        userId: user.id,
-        type: [
-          "APPLICATION_UPDATE",
-          "NEW_OPPORTUNITY",
-          "CONTACT_REQUEST",
-          "VERIFICATION_STATUS",
-        ][i % 4] as any,
-        title: [
-          "تمت مشاهدة طلبك",
-          "فرصة جديدة مطابقة",
-          "طلب تواصل جديد",
-          "تم التحقق من حسابك",
-        ][i % 4],
-        body: [
-          "قام مكتب ما بمراجعة طلبك على وظيفة محامي متدرب.",
-          "فرصة جديدة في مجال التحكيم الدولي قد تناسب مهاراتك.",
-          "مكتب الأفاق أرسل طلب تواصل إليك.",
-          "تهانينا! تم التحقق من كارنيه نقابتك بنجاح.",
-        ][i % 4],
-        isRead: i > 10,
-      },
+async function seedPlatformSettings(): Promise<void> {
+  const requireEmailVerification = process.env.REQUIRE_EMAIL_VERIFICATION === 'true' && Boolean(process.env.SMTP_HOST && process.env.SMTP_PORT && process.env.SMTP_FROM);
+  const settings = [
+    ['PLATFORM_MODE', 'LIVE', 'Current platform mode', 'GENERAL'],
+    ['MAINTENANCE_MESSAGE', '', 'Maintenance mode message', 'GENERAL'],
+    ['ENABLE_REGISTRATION', 'true', 'Allow new registrations', 'GENERAL'],
+    ['REQUIRE_EMAIL_VERIFICATION', String(requireEmailVerification), 'Require email verification', 'SECURITY'],
+  ] as const;
+  for (const [key, value, description, category] of settings) {
+    await prisma.platformSetting.upsert({
+      where: { key },
+      update: { value, description, category },
+      create: { key, value, description, category },
     });
   }
+  await prisma.featureFlag.upsert({
+    where: { key: 'BETA_ACCESS' },
+    update: { name: 'Closed beta access', isEnabled: false },
+    create: {
+      key: 'BETA_ACCESS',
+      name: 'Closed beta access',
+      description: 'Restricts closed-beta access to configured roles and users',
+      isEnabled: false,
+      allowedRoles: '[]',
+      allowedUserIds: '[]',
+    },
+  });
+}
 
-  console.log("✅ Created notifications");
-
-  // ==================== WAITLIST ENTRIES ====================
-
-  for (let i = 0; i < 10; i++) {
-    await prisma.waitlistEntry.create({
-      data: {
-        email: `waitlist${i + 1}@example.com`,
-        name: `مستخدم ${i + 1}`,
-        userType: i % 2 === 0 ? "LAWYER" : "OFFICE",
-        referralSource: ["Google", "Facebook", "Twitter", "Friend"][i % 4],
-      },
-    });
+async function backfillFreeSubscriptions(): Promise<void> {
+  const freePlan = await prisma.plan.findFirst({ where: { nameEn: 'Free', isActive: true }, select: { id: true } });
+  if (!freePlan) throw new Error('Free plan was not seeded');
+  const offices = await prisma.office.findMany({ where: { subscription: null, deletedAt: null }, select: { id: true } });
+  for (const office of offices) {
+    await prisma.subscription.create({ data: { officeId: office.id, planId: freePlan.id, status: 'ACTIVE', startDate: new Date() } });
   }
+}
 
-  console.log("✅ Created waitlist entries");
-
-  // ==================== AUDIT LOGS ====================
-
-  for (let i = 0; i < 15; i++) {
-    await prisma.auditLog.create({
-      data: {
-        userId: i < 5 ? adminUser.id : lawyerUsers[i % lawyerUsers.length].id,
-        action: ["CREATE", "UPDATE", "LOGIN", "VERIFY", "DELETE"][i % 5],
-        entityType: ["USER", "OPPORTUNITY", "APPLICATION", "PROFILE", "SETTINGS"][i % 5],
-        metadata: JSON.stringify({ source: "seed_data" }),
-      },
-    });
+async function seedOptionalAdmin(): Promise<void> {
+  const email = process.env.SEED_ADMIN_EMAIL?.trim().toLowerCase();
+  const password = process.env.SEED_ADMIN_PASSWORD;
+  if (!email || !password) {
+    console.warn('Skipping admin seed: set SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD to create/update it.');
+    return;
   }
+  if (password.length < 12 || Buffer.byteLength(password, 'utf8') > 72) {
+    throw new Error('SEED_ADMIN_PASSWORD must contain at least 12 characters and at most 72 UTF-8 bytes');
+  }
+  const passwordHash = await bcrypt.hash(password, 12);
+  await prisma.user.upsert({
+    where: { email },
+    update: {
+      passwordHash,
+      role: UserRole.SUPER_ADMIN,
+      status: 'ACTIVE',
+      isActive: true,
+      emailVerified: true,
+      deletedAt: null,
+    },
+    create: {
+      email,
+      passwordHash,
+      name: 'مدير النظام',
+      nameEn: 'System Administrator',
+      role: UserRole.SUPER_ADMIN,
+      status: 'ACTIVE',
+      isActive: true,
+      emailVerified: true,
+      emailVerifiedAt: new Date(),
+    },
+  });
+}
 
-  console.log("✅ Created audit logs");
-
-  console.log("\n🎉 Seed completed successfully!");
-  console.log(`
-  📊 Summary:
-  - ${governorates.length} Governorates
-  - ${practiceAreas.length} Practice Areas
-  - 3 Offices
-  - 20 Lawyers
-  - 15 Opportunities
-  - Multiple Applications & Notifications
-  
-  🔑 Test Accounts:
-  - Admin: admin@zameel.legal
-  - Office 1: office1@example.com
-  - Lawyer 1: lawyer1@example.com
-  `);
+async function main(): Promise<void> {
+  console.log('Starting safe, idempotent seed...');
+  await seedGovernorates();
+  await seedCities();
+  await seedReferenceData();
+  await seedSkills();
+  await seedPlans();
+  await backfillFreeSubscriptions();
+  await seedPlatformSettings();
+  await seedOptionalAdmin();
+  console.log('Seed completed.');
 }
 
 main()
-  .catch((e) => {
-    console.error("❌ Seed error:", e);
-    process.exit(1);
+  .catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
   })
   .finally(async () => {
     await prisma.$disconnect();

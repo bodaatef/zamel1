@@ -1,161 +1,65 @@
-/**
- * Rate Limiting System
- * نظام تحديد معدل الطلبات للحماية من الهجمات
- */
-
-interface RateLimitEntry {
-  count: number;
-  resetTime: number;
-  lastRequest: number;
-}
-
-interface RateLimitResult {
+interface RateLimitEntry { count: number; resetTime: number; }
+export interface RateLimitResult {
   allowed: boolean;
+  limit: number;
   remaining: number;
   resetTime: number;
   retryAfter?: number;
 }
+const store = new Map<string, RateLimitEntry>();
 
-// In-memory store (in production, use Redis)
-const rateLimitStore = new Map<string, RateLimitEntry>();
-
-// Cleanup interval (every 5 minutes)
-const CLEANUP_INTERVAL = 5 * 60 * 1000;
-
-// Start cleanup
-if (typeof globalThis !== 'undefined') {
-  setInterval(() => {
-    const now = Date.now();
-    for (const [key, entry] of rateLimitStore.entries()) {
-      if (now > entry.resetTime) {
-        rateLimitStore.delete(key);
-      }
-    }
-  }, CLEANUP_INTERVAL);
+function cleanup(now: number): void {
+  if (store.size < 500 && Math.random() > 0.02) return;
+  for (const [key, value] of store) if (value.resetTime <= now) store.delete(key);
 }
 
-/**
- * Check rate limit for a given identifier
- */
 export function checkRateLimit(
   identifier: string,
-  options: {
-    windowMs?: number; // Time window in milliseconds
-    maxRequests?: number; // Max requests in window
-  } = {}
+  options: { windowMs?: number; maxRequests?: number } = {},
 ): RateLimitResult {
-  const {
-    windowMs = 15 * 60 * 1000, // 15 minutes default
-    maxRequests = 100,
-  } = options;
-
+  const windowMs = options.windowMs ?? 15 * 60 * 1000;
+  const maxRequests = options.maxRequests ?? 100;
   const now = Date.now();
-  const entry = rateLimitStore.get(identifier);
-
-  // No existing entry - create new one
-  if (!entry || now > entry.resetTime) {
-    const newEntry: RateLimitEntry = {
-      count: 1,
-      resetTime: now + windowMs,
-      lastRequest: now,
-    };
-    
-    rateLimitStore.set(identifier, newEntry);
-    
-    return {
-      allowed: true,
-      remaining: maxRequests - 1,
-      resetTime: newEntry.resetTime,
-    };
+  cleanup(now);
+  const current = store.get(identifier);
+  if (!current || current.resetTime <= now) {
+    const entry = { count: 1, resetTime: now + windowMs };
+    store.set(identifier, entry);
+    return { allowed: true, limit: maxRequests, remaining: maxRequests - 1, resetTime: entry.resetTime };
   }
-
-  // Entry exists and within window
-  if (entry.count >= maxRequests) {
-    // Rate limited
+  if (current.count >= maxRequests) {
     return {
       allowed: false,
+      limit: maxRequests,
       remaining: 0,
-      resetTime: entry.resetTime,
-      retryAfter: Math.ceil((entry.resetTime - now) / 1000),
+      resetTime: current.resetTime,
+      retryAfter: Math.max(1, Math.ceil((current.resetTime - now) / 1000)),
     };
   }
-
-  // Increment count
-  entry.count++;
-  entry.lastRequest = now;
-  
-  return {
-    allowed: true,
-    remaining: maxRequests - entry.count,
-    resetTime: entry.resetTime,
-  };
+  current.count += 1;
+  return { allowed: true, limit: maxRequests, remaining: maxRequests - current.count, resetTime: current.resetTime };
 }
 
-/**
- * Specific rate limiter for login attempts (more strict)
- */
 export function checkLoginRateLimit(identifier: string): RateLimitResult {
-  return checkRateLimit(`login:${identifier}`, {
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    maxRequests: 5, // 5 attempts per 15 minutes
-  });
+  return checkRateLimit(`login:${identifier}`, { windowMs: 15 * 60 * 1000, maxRequests: 5 });
 }
-
-/**
- * Specific rate limiter for application submissions
- */
+export function clearLoginRateLimit(identifier: string): void { store.delete(`login:${identifier}`); }
 export function checkApplicationRateLimit(identifier: string): RateLimitResult {
-  return checkRateLimit(`application:${identifier}`, {
-    windowMs: 60 * 60 * 1000, // 1 hour
-    maxRequests: 20, // 20 submissions per hour
-  });
+  return checkRateLimit(`application:${identifier}`, { windowMs: 60 * 60 * 1000, maxRequests: 20 });
 }
-
-/**
- * Specific rate limiter for API calls (general)
- */
 export function checkAPIRateLimit(identifier: string): RateLimitResult {
-  return checkRateLimit(`api:${identifier}`, {
-    windowMs: 1 * 60 * 1000, // 1 minute
-    maxRequests: 1000, // 1000 requests per minute
-  });
+  return checkRateLimit(`api:${identifier}`, { windowMs: 60 * 1000, maxRequests: 100 });
 }
-
-/**
- * Get rate limit headers for response
- */
 export function getRateLimitHeaders(result: RateLimitResult): Record<string, string> {
   return {
-    'X-RateLimit-Limit': String(100),
+    'X-RateLimit-Limit': String(result.limit),
     'X-RateLimit-Remaining': String(result.remaining),
     'X-RateLimit-Reset': String(Math.ceil(result.resetTime / 1000)),
     ...(result.retryAfter ? { 'Retry-After': String(result.retryAfter) } : {}),
   };
 }
-
-/**
- * Clear rate limit entry (e.g., after successful login)
- */
-export function clearRateLimit(identifier: string): void {
-  rateLimitStore.delete(identifier);
-}
-
-/**
- * Get current rate limit status (for display purposes)
- */
-export function getRateLimitStatus(identifier: string): {
-  currentCount: number;
-  maxCount: number;
-  resetTime: number;
-  isLimited: boolean;
-} | null {
-  const entry = rateLimitStore.get(identifier);
-  if (!entry) return null;
-
-  return {
-    currentCount: entry.count,
-    maxCount: 100,
-    resetTime: entry.resetTime,
-    isLimited: entry.count >= 100,
-  };
+export function clearRateLimit(identifier: string): void { store.delete(identifier); }
+export function getRateLimitStatus(identifier: string) {
+  const entry = store.get(identifier);
+  return entry ? { currentCount: entry.count, resetTime: entry.resetTime } : null;
 }

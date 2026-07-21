@@ -1,37 +1,28 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import { db } from '@/lib/db';
+import { issueActionToken } from '@/lib/auth/action-tokens';
+import { apiOk } from '@/lib/api-helpers';
+import { appUrl, escapeHtml, sendEmail } from '@/lib/email';
+import { getClientIP, validateEmail } from '@/lib/auth/security';
+import { checkRateLimit } from '@/lib/auth/rate-limit';
 
 export async function POST(request: NextRequest) {
+  const generic = () => apiOk({ message: 'إذا كان البريد مسجلاً فسيصلك رابط إعادة التعيين' });
   try {
-    const { email } = await request.json();
-
-    if (!email || typeof email !== 'string') {
-      return NextResponse.json({ success: true, message: 'تم الإرسال' });
-    }
-
-    const cleanEmail = email.trim().toLowerCase();
-
-    const user = await db.user.findUnique({
-      where: { email: cleanEmail },
-      select: { id: true },
-    });
-
-    if (user) {
-      const token = crypto.randomUUID();
-      const expires = new Date(Date.now() + 60 * 60 * 1000);
-      await db.verificationCode.upsert({
-        where: { userId_type: { userId: user.id, type: 'PASSWORD_RESET' } },
-        update: { code: token, expiresAt: expires, attempts: 0, verifiedAt: null, usedAt: null },
-        create: { userId: user.id, code: token, type: 'PASSWORD_RESET', expiresAt: expires },
-      });
-    }
-
-    return NextResponse.json({
-      success: true,
-      message: 'إذا كان البريد الإلكتروني مسجلاً، فسوف تتلقى تعليمات إعادة التعيين.',
-    });
+    const body: unknown = await request.json();
+    const email = body && typeof body === 'object' && typeof (body as Record<string, unknown>).email === 'string' ? String((body as Record<string, unknown>).email).trim().toLowerCase() : '';
+    if (!validateEmail(email)) return generic();
+    const limit = checkRateLimit(`forgot:${getClientIP(request)}:${email}`, { windowMs: 15 * 60_000, maxRequests: 3 });
+    if (!limit.allowed) return generic();
+    const user = await db.user.findFirst({ where: { email, isActive: true, deletedAt: null }, select: { id: true, name: true, email: true } });
+    if (!user) return generic();
+    const { token } = await issueActionToken(user.id, 'PASSWORD_RESET', 30);
+    const url = `${appUrl()}/auth/reset-password?token=${encodeURIComponent(token)}`;
+    await sendEmail({ to: user.email, subject: 'إعادة تعيين كلمة مرور زميل', text: `رابط إعادة التعيين: ${url}`, html: `<p>مرحباً ${escapeHtml(user.name)}</p><p><a href="${escapeHtml(url)}">إعادة تعيين كلمة المرور</a></p><p>ينتهي الرابط خلال 30 دقيقة.</p>` }).catch(() => false);
+    return process.env.NODE_ENV !== 'production' ? apiOk({ data: { debugToken: token }, message: genericMessage() }) : generic();
   } catch (error) {
     console.error('[AUTH] Forgot password error:', error);
-    return NextResponse.json({ success: true, message: 'تم الإرسال' });
+    return generic();
   }
 }
+function genericMessage() { return 'إذا كان البريد مسجلاً فسيصلك رابط إعادة التعيين'; }
