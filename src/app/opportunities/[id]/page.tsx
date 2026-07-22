@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { useParams } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -14,403 +15,278 @@ import {
   Calendar,
   Users,
   Building2,
-  Heart,
-  Share2,
   ChevronLeft,
-  CheckCircle2,
   AlertCircle,
   Shield,
   Send,
 } from "lucide-react";
+import { ApiError, apiFetch, formatDate } from "@/lib/client-api";
+import { COMPENSATION_TYPE_LABELS, OPPORTUNITY_TYPE_LABELS, WORK_MODE_LABELS, BAR_DEGREE_LABELS } from "@/lib/zameel-labels";
+import { getCurrentUser } from "@/lib/auth-client";
 
-// Mock opportunity data
-const opportunity = {
-  id: "1",
-  title: "محامي متدرب - قسم العقود التجارية",
-  description: `نبحث عن محامي متدرب شغوف ومتحمس للانضمام لفريق قسم العقود التجارية في مكتبنا. ستكون مسؤولاً عن:
-
-• مراجعة وصياغة العقود التجارية المختلفة
-• إعداد المذكرات القانونية والمرافعات
-• البحث القانوني وتحليل الأحكام القضائية
-• حضور الاجتماعات مع العملاء (بإشراف)
-• إعداد التقارير والملخصات القانونية
-
-نوفر بيئة عمل محفزة مع فرصة للتعلم والتطور المهني تحت إشراف محامين ذوي خبرة.`,
-  requirements: `المتطلبات الأساسية:
-• خريج كلية الحقوق أو طالب في السنة النهائية
-• درجة قيد أمام المحاكم الابتدائية على الأقل
-• إجادة اللغة العربية (قراءة وكتابة)
-• مهارات بحث قانوني جيدة
-• القدرة على العمل تحت الضغط
-
-متطلبات إضافية مفضلة:
-• خبرة سابقة في مجال العقود التجارية
-• إجادة اللغة الإنجليزية
-• شهادات تدريبية إضافية`,
-  benefits: `المزايا التي نقدمها:
-• راتب تنافسي يبدأ من 8,000 ج.م
-• تأمين اجتماعي وصحي
-• ساعات عمل مرنة (9 صباحاً - 5 مساءً)
-• إجازة سنوية 21 يوم
-• برامج تدريبية مستمرة
-• بيئة عمل احترافية وداعمة
-• فرص الترقية والنمو الوظيفي`,
-  officeName: "مكتب الأستاذ أحمد محمود للمحاماة",
-  officeDescription: "مكتب متخصص في القانون التجاري والأعمال منذ عام 2005. نخدم أكثر من 200 عميل من الشركات والمؤسسات.",
-  type: "FULL_TIME_JOB",
-  typeLabel: "دوام كامل",
-  location: "القاهرة الجديدة، التجمع الخامس",
-  governorate: "القاهرة",
-  salaryMin: 8000,
-  salaryMax: 12000,
-  currency: "ج.م",
-  salaryType: "شهري",
-  isSalaryNegotiable: true,
-  postedAt: "منذ يومين",
-  applicationDeadline: "2024-02-28",
-  startDate: "2024-03-01",
-  workingHours: "9 صباحاً - 5 مساءً",
-  isRemote: false,
-  featured: true,
-  practiceAreas: ["قانون تجاري", "عقود", "أعمال"],
-  experienceRequired: 0,
-  barDegreeRequired: ["MUBAZI", "MUNTAKHAB"],
-  viewsCount: 234,
-  applicationsCount: 18,
-};
-
-const similarOpportunities = [
-  {
-    id: "2",
-    title: "محامي عقود - مكتب الشركاء",
-    officeName: "مكتب الشركاء القانونيين",
-    type: "FULL_TIME_JOB",
-    typeLabel: "دوام كامل",
-    location: "مدينة نصر",
-    salary: "10,000 - 15,000 ج.م",
-  },
-  {
-    id: "3",
-    title: "تدريب قانون تجاري",
-    officeName: "المجموعة التجارية القانونية",
-    type: "INTERNSHIP",
-    typeLabel: "تدريب",
-    location: "الدقي",
-    salary: "بدل حضور",
-  },
-];
+interface OpportunityData {
+  id: string;
+  title: string;
+  description: string;
+  type: string;
+  status: string;
+  workMode: string;
+  requiredBarDegree: string | null;
+  minimumExperience: number | null;
+  compensationType: string;
+  compensationMin: number | null;
+  compensationMax: number | null;
+  currency: string;
+  applicationDeadline: string | null;
+  startDate: string | null;
+  workingHours: string | null;
+  openingsCount: number;
+  isUrgent: boolean;
+  isFeatured: boolean;
+  viewsCount: number;
+  office: { id: string; name: string; logoUrl: string | null; slug: string };
+  governorate: { name: string } | null;
+  city: { name: string } | null;
+  practiceAreas: { practiceArea: { id: string; name: string } }[];
+  skills: { skill: { id: string; name: string } }[];
+  questions: { id: string; question: string; isRequired: boolean; order: number }[];
+  _count: { applications: number };
+}
 
 export default function OpportunityDetailPage() {
-  const [isSaved, setIsSaved] = useState(false);
-  const [showApplicationForm, setShowApplicationForm] = useState(false);
+  const { id } = useParams<{ id: string }>();
+  const [opp, setOpp] = useState<OpportunityData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [currentUser, setCurrentUser] = useState<{ id: string; role: string } | null>(null);
+  const [showForm, setShowForm] = useState(false);
   const [coverLetter, setCoverLetter] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [submitting, setSubmitting] = useState(false);
+  const [submitMsg, setSubmitMsg] = useState("");
+  const [submitOk, setSubmitOk] = useState(false);
 
-  const handleSubmitApplication = async () => {
-    setIsSubmitting(true);
-    // Simulate API call
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-    setIsSubmitting(false);
-    setShowApplicationForm(false);
-    alert("تم إرسال طلبك بنجاح! سنتواصل معك قريباً.");
-  };
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const [oppResult, user] = await Promise.all([
+        apiFetch<OpportunityData>(`/api/opportunities/${id}`, {}, false),
+        getCurrentUser().catch(() => null),
+      ]);
+      setOpp(oppResult.data ?? null);
+      setCurrentUser(user);
+    } catch (v) {
+      setError(v instanceof ApiError ? v.message : "تعذر تحميل تفاصيل الفرصة");
+    } finally {
+      setLoading(false);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function submitApplication() {
+    setSubmitting(true);
+    setSubmitMsg("");
+    setSubmitOk(false);
+    try {
+      const answerPayload = Object.entries(answers)
+        .filter(([, v]) => v.trim())
+        .map(([questionId, answer]) => ({ questionId, answer: answer.trim() }));
+      await apiFetch("/api/applications", {
+        method: "POST",
+        body: JSON.stringify({ opportunityId: id, coverLetter: coverLetter.trim() || null, answers: answerPayload }),
+      });
+      setSubmitOk(true);
+      setSubmitMsg("تم إرسال طلبك بنجاح!");
+      setShowForm(false);
+    } catch (v) {
+      setSubmitMsg(v instanceof ApiError ? v.message : "تعذر إرسال الطلب");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex min-h-[50vh] items-center justify-center">
+        <p className="text-muted-foreground">جاري تحميل التفاصيل...</p>
+      </div>
+    );
+  }
+
+  if (error || !opp) {
+    return (
+      <div className="flex min-h-[50vh] flex-col items-center justify-center gap-4">
+        <p className="text-lg font-bold text-destructive">{error || "الفرصة غير موجودة"}</p>
+        <Link href="/opportunities" className="text-sm text-zameel-teal underline">العودة للفرص</Link>
+      </div>
+    );
+  }
+
+  const location = opp.city?.name ?? opp.governorate?.name ?? "غير محدد";
+  const hasDeadline = Boolean(opp.applicationDeadline);
+  const deadlinePast = hasDeadline && new Date(opp.applicationDeadline!) < new Date();
+  const isLawyer = currentUser && ["LAW_STUDENT", "LAW_GRADUATE", "TRAINEE_LAWYER", "REGISTERED_LAWYER"].includes(currentUser.role);
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Breadcrumb */}
-      <section className="bg-zameel-sand/50 border-b">
+      <section className="border-b bg-zameel-sand/50">
         <div className="container mx-auto px-4 py-4">
           <nav className="flex items-center gap-2 text-sm text-muted-foreground">
             <Link href="/" className="hover:text-zameel-teal">الرئيسية</Link>
-            <ChevronLeft className="w-4 h-4" />
+            <ChevronLeft className="h-4 w-4" />
             <Link href="/opportunities" className="hover:text-zameel-teal">فرص العمل</Link>
-            <ChevronLeft className="w-4 h-4" />
-            <span className="text-foreground font-medium truncate max-w-xs">
-              {opportunity.title}
-            </span>
+            <ChevronLeft className="h-4 w-4" />
+            <span className="max-w-xs truncate font-medium text-foreground">{opp.title}</span>
           </nav>
         </div>
       </section>
 
-      {/* Main Content */}
       <section className="py-8">
         <div className="container mx-auto px-4">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            {/* Main Content - Left Side */}
-            <div className="lg:col-span-2 space-y-6">
-              {/* Header Card */}
+          <div className="grid gap-8 lg:grid-cols-3">
+            <div className="space-y-6 lg:col-span-2">
               <Card>
                 <CardContent className="p-6">
-                  {opportunity.featured && (
-                    <Badge className="bg-zameel-gold text-zameel-navy mb-4">
-                      ⭐ فرصة مميزة
-                    </Badge>
-                  )}
-                  
-                  <h1 className="text-2xl md:text-3xl font-bold text-zameel-navy mb-4">
-                    {opportunity.title}
-                  </h1>
-
-                  <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground mb-6">
-                    <span className="flex items-center gap-1">
-                      <Building2 className="w-4 h-4" />
-                      {opportunity.officeName}
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <MapPin className="w-4 h-4" />
-                      {opportunity.location}
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <Clock className="w-4 h-4" />
-                      {opportunity.postedAt}
-                    </span>
+                  {opp.isFeatured && <Badge className="mb-4 bg-zameel-gold text-zameel-navy">فرصة مميزة</Badge>}
+                  <h1 className="mb-4 text-2xl font-bold text-zameel-navy md:text-3xl">{opp.title}</h1>
+                  <div className="mb-6 flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
+                    <span className="flex items-center gap-1"><Building2 className="h-4 w-4" />{opp.office.name}</span>
+                    <span className="flex items-center gap-1"><MapPin className="h-4 w-4" />{location}</span>
                   </div>
-
-                  <div className="flex flex-wrap gap-2 mb-6">
-                    <Badge variant="secondary" className="px-3 py-1 bg-green-100 text-green-700">
-                      {opportunity.typeLabel}
-                    </Badge>
-                    {opportunity.practiceAreas.map((area) => (
-                      <Badge key={area} variant="outline" className="px-3 py-1">
-                        {area}
-                      </Badge>
-                    ))}
+                  <div className="mb-6 flex flex-wrap gap-2">
+                    <Badge variant="secondary" className="bg-green-100 px-3 py-1 text-green-700">{OPPORTUNITY_TYPE_LABELS[opp.type] ?? opp.type}</Badge>
+                    <Badge variant="outline" className="px-3 py-1">{WORK_MODE_LABELS[opp.workMode] ?? opp.workMode}</Badge>
+                    {opp.practiceAreas.map((pa) => <Badge key={pa.practiceArea.id} variant="outline" className="px-3 py-1">{pa.practiceArea.name}</Badge>)}
                   </div>
-
                   <Separator />
-
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-6">
-                    <div className="text-center p-3 rounded-lg bg-muted/50">
-                      <Briefcase className="w-5 h-5 mx-auto mb-1 text-zameel-teal" />
-                      <p className="text-sm font-medium">{opportunity.salaryMin.toLocaleString()} - {opportunity.salaryMax.toLocaleString()} {opportunity.currency}</p>
-                      <p className="text-xs text-muted-foreground">{opportunity.salaryType}</p>
+                  <div className="mt-6 grid grid-cols-2 gap-4 md:grid-cols-4">
+                    <div className="rounded-lg bg-muted/50 p-3 text-center">
+                      <Briefcase className="mx-auto mb-1 h-5 w-5 text-zameel-teal" />
+                      <p className="text-sm font-medium">{opp.compensationMin != null ? `${opp.compensationMin.toLocaleString("ar-EG")}${opp.compensationMax ? ` – ${opp.compensationMax.toLocaleString("ar-EG")}` : ""} ${opp.currency}` : COMPENSATION_TYPE_LABELS[opp.compensationType] ?? opp.compensationType}</p>
                     </div>
-                    <div className="text-center p-3 rounded-lg bg-muted/50">
-                      <Calendar className="w-5 h-5 mx-auto mb-1 text-zameel-teal" />
-                      <p className="text-sm font-medium">{opportunity.applicationDeadline}</p>
+                    <div className="rounded-lg bg-muted/50 p-3 text-center">
+                      <Calendar className="mx-auto mb-1 h-5 w-5 text-zameel-teal" />
+                      <p className="text-sm font-medium">{formatDate(opp.applicationDeadline)}</p>
                       <p className="text-xs text-muted-foreground">آخر موعد</p>
                     </div>
-                    <div className="text-center p-3 rounded-lg bg-muted/50">
-                      <Users className="w-5 h-5 mx-auto mb-1 text-zameel-teal" />
-                      <p className="text-sm font-medium">{opportunity.applicationsCount}</p>
+                    <div className="rounded-lg bg-muted/50 p-3 text-center">
+                      <Users className="mx-auto mb-1 h-5 w-5 text-zameel-teal" />
+                      <p className="text-sm font-medium">{opp._count.applications}</p>
                       <p className="text-xs text-muted-foreground">متقدم</p>
                     </div>
-                    <div className="text-center p-3 rounded-lg bg-muted/50">
-                      <Clock className="w-5 h-5 mx-auto mb-1 text-zameel-teal" />
-                      <p className="text-sm font-medium">{opportunity.workingHours}</p>
-                      <p className="text-xs text-muted-foreground">ساعات العمل</p>
-                    </div>
+                    {opp.workingHours && (
+                      <div className="rounded-lg bg-muted/50 p-3 text-center">
+                        <Clock className="mx-auto mb-1 h-5 w-5 text-zameel-teal" />
+                        <p className="text-sm font-medium">{opp.workingHours}</p>
+                      </div>
+                    )}
                   </div>
                 </CardContent>
               </Card>
 
-              {/* Description */}
               <Card>
-                <CardHeader>
-                  <CardTitle>وصف الفرصة</CardTitle>
-                </CardHeader>
+                <CardHeader><CardTitle>وصف الفرصة</CardTitle></CardHeader>
                 <CardContent>
-                  <div className="prose prose-sm max-w-none whitespace-pre-line text-foreground/80 leading-relaxed">
-                    {opportunity.description}
-                  </div>
+                  <div className="whitespace-pre-line text-sm leading-7 text-foreground/80">{opp.description}</div>
                 </CardContent>
               </Card>
 
-              {/* Requirements */}
-              <Card>
-                <CardHeader>
-                  <CardTitle>المتطلبات</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="whitespace-pre-line text-foreground/80 leading-relaxed">
-                    {opportunity.requirements}
-                  </div>
-                </CardContent>
-              </Card>
+              {opp.requiredBarDegree && (
+                <Card>
+                  <CardHeader><CardTitle>الدرجة المطلوبة</CardTitle></CardHeader>
+                  <CardContent>
+                    <p className="text-sm">{BAR_DEGREE_LABELS[opp.requiredBarDegree] ?? opp.requiredBarDegree}</p>
+                  </CardContent>
+                </Card>
+              )}
 
-              {/* Benefits */}
-              <Card>
-                <CardHeader>
-                  <CardTitle>المزايا</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="whitespace-pre-line text-foreground/80 leading-relaxed">
-                    {opportunity.benefits}
-                  </div>
-                </CardContent>
-              </Card>
-
-              {/* Similar Opportunities */}
-              <Card>
-                <CardHeader>
-                  <CardTitle>فرص مشابهة</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-4">
-                    {similarOpportunities.map((opp) => (
-                      <Link
-                        key={opp.id}
-                        href={`/opportunities/${opp.id}`}
-                        className="block p-4 rounded-lg border hover:border-zameel-teal/30 hover:bg-muted/30 transition-colors"
-                      >
-                        <div className="flex justify-between items-start gap-4">
-                          <div>
-                            <h4 className="font-medium hover:text-zameel-teal transition-colors">
-                              {opp.title}
-                            </h4>
-                            <p className="text-sm text-muted-foreground mt-1">{opp.officeName}</p>
-                          </div>
-                          <div className="text-left shrink-0">
-                            <Badge variant="secondary" className="mb-1">{opp.typeLabel}</Badge>
-                            <p className="text-sm text-muted-foreground">{opp.salary}</p>
-                          </div>
-                        </div>
-                      </Link>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
+              {opp.skills.length > 0 && (
+                <Card>
+                  <CardHeader><CardTitle>المهارات</CardTitle></CardHeader>
+                  <CardContent>
+                    <div className="flex flex-wrap gap-2">{opp.skills.map((s) => <Badge key={s.skill.id} variant="outline">{s.skill.name}</Badge>)}</div>
+                  </CardContent>
+                </Card>
+              )}
             </div>
 
-            {/* Sidebar - Right Side */}
             <div className="space-y-6">
-              {/* Office Info Card */}
               <Card className="sticky top-20">
                 <CardContent className="p-6">
-                  {/* Office Avatar & Name */}
-                  <div className="text-center mb-6">
-                    <div className="w-20 h-20 rounded-full bg-gradient-to-br from-zameel-teal to-zameel-navy flex items-center justify-center text-white text-2xl font-bold mx-auto mb-3">
-                      أ
+                  <div className="mb-6 text-center">
+                    <div className="mx-auto mb-3 flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-zameel-teal to-zameel-navy text-2xl font-bold text-white">
+                      {opp.office.name.charAt(0)}
                     </div>
-                    <h3 className="font-bold text-lg">{opportunity.officeName}</h3>
-                    <p className="text-sm text-muted-foreground mt-1">
-                      {opportunity.officeDescription}
-                    </p>
+                    <h3 className="text-lg font-bold">{opp.office.name}</h3>
                   </div>
 
                   <Separator />
 
-                  {/* Action Buttons */}
-                  <div className="space-y-3 mt-6">
-                    {!showApplicationForm ? (
-                      <>
-                        <Button
-                          onClick={() => setShowApplicationForm(true)}
-                          className="w-full bg-zameel-teal hover:bg-zameel-teal/90 text-white h-12 text-base font-bold"
-                        >
-                          <Send className="w-5 h-5 ml-2" />
-                          تقدم الآن
-                        </Button>
-                        
-                        <div className="flex gap-3">
-                          <Button
-                            variant="outline"
-                            className={`flex-1 ${isSaved ? 'border-red-300 text-red-600' : ''}`}
-                            onClick={() => setIsSaved(!isSaved)}
-                          >
-                            <Heart className={`w-4 h-4 ml-1 ${isSaved ? 'fill-current' : ''}`} />
-                            {isSaved ? 'محفوظ' : 'حفظ'}
-                          </Button>
-                          
-                          <Button variant="outline" className="flex-1">
-                            <Share2 className="w-4 h-4 ml-1" />
-                            مشاركة
-                          </Button>
-                        </div>
-                      </>
-                    ) : null}
+                  <div className="mt-6 space-y-3">
+                    {!showForm && !submitOk && isLawyer && opp.status === "PUBLISHED" && !deadlinePast && (
+                      <Button onClick={() => setShowForm(true)} className="h-12 w-full bg-zameel-teal text-base font-bold text-white hover:bg-zameel-teal/90">
+                        <Send className="ml-2 h-5 w-5" />تقدم الآن
+                      </Button>
+                    )}
+                    {submitOk && <p className="rounded-lg bg-green-50 p-3 text-center text-sm font-bold text-green-700 dark:bg-green-900/20">{submitMsg}</p>}
                   </div>
 
-                  {/* Application Form */}
-                  {showApplicationForm && (
-                    <div className="mt-6 border rounded-lg p-4 bg-muted/30">
-                      <h4 className="font-bold mb-4">أرسل طلبك</h4>
-                      
+                  {showForm && (
+                    <div className="mt-6 rounded-lg border bg-muted/30 p-4">
+                      <h4 className="mb-4 font-bold">أرسل طلبك</h4>
                       <div className="space-y-4">
                         <div>
-                          <label className="text-sm font-medium block mb-2">
-                            رسالة تغطية (اختياري)
-                          </label>
-                          <Textarea
-                            placeholder="اكتب رسالة قصيرة توضح لماذا أنت مناسب لهذه الفرصة..."
-                            value={coverLetter}
-                            onChange={(e) => setCoverLetter(e.target.value)}
-                            rows={4}
-                          />
+                          <label className="mb-2 block text-sm font-medium">رسالة تغطية (اختياري)</label>
+                          <Textarea placeholder="لماذا أنت مناسب لهذه الفرصة..." value={coverLetter} onChange={(e) => setCoverLetter(e.target.value)} rows={4} />
                         </div>
-
-                        <div className="flex items-start gap-2 text-sm text-muted-foreground p-3 bg-blue-50 dark:bg-blue-900/20 rounded-lg">
-                          <Shield className="w-4 h-4 mt-0.5 shrink-0 text-blue-500" />
-                          <span>
-                            بيانات التواصل الخاصة بك لن تُكشف إلا بعد موافقة المكتب على طلبك.
-                          </span>
+                        {opp.questions.map((q) => (
+                          <div key={q.id}>
+                            <label className="mb-2 block text-sm font-medium">{q.question}{q.isRequired && <span className="mr-1 text-red-500">*</span>}</label>
+                            <input
+                              required={q.isRequired}
+                              value={answers[q.id] ?? ""}
+                              onChange={(e) => setAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))}
+                              className="h-11 w-full rounded-xl border bg-background px-3"
+                            />
+                          </div>
+                        ))}
+                        <div className="flex items-start gap-2 rounded-lg bg-blue-50 p-3 text-sm text-muted-foreground dark:bg-blue-900/20">
+                          <Shield className="mt-0.5 h-4 w-4 shrink-0 text-blue-500" />
+                          <span>بيانات التواصل لن تُكشف إلا بعد موافقة المكتب.</span>
                         </div>
-
+                        {submitMsg && !submitOk && <p className="text-sm font-semibold text-red-600">{submitMsg}</p>}
                         <div className="flex gap-3">
-                          <Button
-                            onClick={handleSubmitApplication}
-                            disabled={isSubmitting}
-                            className="flex-1 bg-zameel-teal hover:bg-zameel-teal/90 text-white"
-                          >
-                            {isSubmitting ? "جارٍ الإرسال..." : "إرسال الطلب"}
+                          <Button onClick={() => void submitApplication()} disabled={submitting} className="flex-1 bg-zameel-teal text-white hover:bg-zameel-teal/90">
+                            {submitting ? "جارٍ الإرسال..." : "إرسال الطلب"}
                           </Button>
-                          <Button
-                            variant="outline"
-                            onClick={() => setShowApplicationForm(false)}
-                          >
-                            إلغاء
-                          </Button>
+                          <Button variant="outline" onClick={() => { setShowForm(false); setSubmitMsg(""); }}>إلغاء</Button>
                         </div>
                       </div>
                     </div>
                   )}
 
                   <Separator className="my-6" />
-
-                  {/* Quick Info */}
-                  <div className="space-y-4">
-                    <h4 className="font-bold text-sm">معلومات سريعة</h4>
-                    
-                    <div className="space-y-3 text-sm">
-                      <div className="flex justify-between">
-                        <span className="text-muted-foreground">نوع الوظيفة</span>
-                        <span className="font-medium">{opportunity.typeLabel}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-muted-foreground">الموقع</span>
-                        <span className="font-medium">{opportunity.location}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-muted-foreground">الراتب</span>
-                        <span className="font-medium">
-                          {opportunity.salaryMin.toLocaleString()} - {opportunity.salaryMax.toLocaleString()} {opportunity.currency}
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-muted-foreground">الخبرة المطلوبة</span>
-                        <span className="font-medium">
-                          {opportunity.experienceRequired === 0 ? "لا يشترط" : `${opportunity.experienceRequired}+ سنوات`}
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-muted-foreground">آخر موعد</span>
-                        <span className="font-medium text-orange-600">{opportunity.applicationDeadline}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-muted-foreground">بداية العمل</span>
-                        <span className="font-medium">{opportunity.startDate}</span>
-                      </div>
-                    </div>
+                  <div className="space-y-3 text-sm">
+                    <div className="flex justify-between"><span className="text-muted-foreground">نوع الوظيفة</span><span className="font-medium">{OPPORTUNITY_TYPE_LABELS[opp.type] ?? opp.type}</span></div>
+                    <div className="flex justify-between"><span className="text-muted-foreground">الموقع</span><span className="font-medium">{location}</span></div>
+                    {opp.minimumExperience != null && opp.minimumExperience > 0 && (
+                      <div className="flex justify-between"><span className="text-muted-foreground">الخبرة المطلوبة</span><span className="font-medium">{opp.minimumExperience}+ سنوات</span></div>
+                    )}
+                    {hasDeadline && (
+                      <div className="flex justify-between"><span className="text-muted-foreground">آخر موعد</span><span className={`font-medium ${deadlinePast ? "text-red-600" : "text-orange-600"}`}>{formatDate(opp.applicationDeadline)}</span></div>
+                    )}
                   </div>
 
                   <Separator className="my-6" />
-
-                  {/* Safety Notice */}
-                  <div className="p-4 bg-amber-50 dark:bg-amber-900/20 rounded-lg">
+                  <div className="rounded-lg bg-amber-50 p-4 dark:bg-amber-900/20">
                     <div className="flex items-start gap-3">
-                      <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                      <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
                       <div className="text-sm text-amber-800 dark:text-amber-200">
-                        <p className="font-bold mb-1">تنبيه أمان</p>
+                        <p className="mb-1 font-bold">تنبيه أمان</p>
                         <ul className="space-y-1 text-xs">
                           <li>• لا ترسل أموالاً لأي سبب</li>
                           <li>• تحقق من هوية المكتب قبل المقابلة</li>
