@@ -65,3 +65,9 @@ scripts/*-results.json
 
 # Repair backups
 .zameel-repair-backup-*/
+
+# Playwright
+playwright-report/
+test-results/
+blob-report/
+playwright/.auth/
