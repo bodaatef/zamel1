@@ -101,6 +101,15 @@ export const REPORT_STATUS_LABELS: Record<string, string> = {
   DISMISSED: 'تم الاستبعاد',
 };
 
+export const BAR_DEGREE_LABELS: Record<string, string> = {
+  NOT_REGISTERED: 'غير مقيد',
+  GENERAL_ROLL: 'القائمة العامة',
+  TRAINEE: 'متدرب',
+  PRIMARY: 'الدرجة الأولى',
+  APPEAL: 'الاستئناف',
+  CASSATION: 'النقض',
+};
+
 export const REPORT_TYPE_LABELS: Record<string, string> = {
   INAPPROPRIATE_CONTENT: 'محتوى غير مناسب',
   FAKE_PROFILE: 'حساب مزيف',
