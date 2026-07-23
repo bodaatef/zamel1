@@ -108,6 +108,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, PermissionType[]> = {
     Permission.CONTACT_REQUEST_READ,
     Permission.CONTACT_REQUEST_RESPOND,
     Permission.USER_READ,
+    Permission.OFFICE_READ,
     Permission.OFFICE_MANAGE,
   ],
   [UserRole.OFFICE_RECRUITER]: [

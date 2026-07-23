@@ -465,15 +465,26 @@ test.describe.serial('Phase 7 — Team Management', () => {
   });
 
   test('cannot remove the final OFFICE_OWNER', async ({ officeRequest }) => {
-    const res = await officeRequest.get('/api/offices/team');
-    const body = await res.json();
-    const owners = (body.data || []).filter(
+    const listRes = await officeRequest.get('/api/offices/team');
+    expect(listRes.ok()).toBeTruthy();
+    const listBody = await listRes.json();
+    const members: any[] = listBody.data || [];
+    const owners = members.filter(
       (m: any) => m.role === 'OFFICE_OWNER' && m.status === 'ACTIVE',
     );
-    if (owners.length <= 1) {
-      const delRes = await officeRequest.delete(`/api/offices/team/${owners[0]?.id}`);
-      expect(delRes.status()).toBe(409);
-    }
+    expect(owners.length).toBeGreaterThanOrEqual(1);
+    expect(owners[0].id).toBeTruthy();
+
+    const delRes = await officeRequest.delete(`/api/offices/team/${owners[0].id}`);
+    expect(delRes.status()).toBe(409);
+
+    const verifyRes = await officeRequest.get('/api/offices/team');
+    expect(verifyRes.ok()).toBeTruthy();
+    const verifyBody = await verifyRes.json();
+    const stillOwner = (verifyBody.data || []).find(
+      (m: any) => m.id === owners[0].id && m.status === 'ACTIVE',
+    );
+    expect(stillOwner).toBeDefined();
   });
 
   test('cross-office deletion is rejected', async ({ officeRequest }) => {
